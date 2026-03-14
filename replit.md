@@ -1,7 +1,7 @@
 # AgriMatch AI — Ontario Agricultural Profitability Engine
 
 ## Overview
-Full-stack agricultural decision tool for Ontario farmers. Enter crop type, quantity, and fuel cost to instantly see true net profit from selling to 12 Ontario city buyers. Features a live interactive map, real commodity prices, real weather data, and AI-powered advice.
+Full-stack agricultural decision tool for Ontario farmers. Enter crop, quantity, and costs to see true net profit across 16 Canadian buyers (12 Ontario + 4 national export hubs). Features: Leaflet map, live Yahoo Finance prices for 8 crops, Open-Meteo weather, GPT-5.2 AI advice, streaming AI Market Intelligence, What-If Profit Planner, and 5-page multi-tab app.
 
 ## Architecture
 

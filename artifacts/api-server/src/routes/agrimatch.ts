@@ -9,27 +9,36 @@ import {
 
 const router: IRouter = Router();
 
-const CROP_CONFIG: Record<string, { symbol: string; unit: string; fallbackPrice: number; fallbackChange: number; priceDivisor: number }> = {
-  wheat: { symbol: "ZW=F", unit: "bushel", fallbackPrice: 5.42, fallbackChange: 0.08, priceDivisor: 100 },
-  corn: { symbol: "ZC=F", unit: "bushel", fallbackPrice: 4.35, fallbackChange: -0.03, priceDivisor: 100 },
-  soybeans: { symbol: "ZS=F", unit: "bushel", fallbackPrice: 11.85, fallbackChange: 0.22, priceDivisor: 100 },
-  rice: { symbol: "ZR=F", unit: "cwt", fallbackPrice: 15.20, fallbackChange: 0.10, priceDivisor: 100 },
-  cotton: { symbol: "CT=F", unit: "lb", fallbackPrice: 0.82, fallbackChange: -0.01, priceDivisor: 100 },
+const CROP_CONFIG: Record<string, { symbol: string; unit: string; fallbackPrice: number; fallbackChange: number; priceDivisor: number; emoji: string; description: string }> = {
+  wheat:        { symbol: "ZW=F",  unit: "bushel", fallbackPrice: 5.42,  fallbackChange: 0.08,   priceDivisor: 100, emoji: "🌾", description: "Hard Red Winter Wheat (CBOT)" },
+  corn:         { symbol: "ZC=F",  unit: "bushel", fallbackPrice: 4.35,  fallbackChange: -0.03,  priceDivisor: 100, emoji: "🌽", description: "Corn Futures (CBOT)" },
+  soybeans:     { symbol: "ZS=F",  unit: "bushel", fallbackPrice: 11.85, fallbackChange: 0.22,   priceDivisor: 100, emoji: "🫘", description: "Soybean Futures (CBOT)" },
+  oats:         { symbol: "ZO=F",  unit: "bushel", fallbackPrice: 3.40,  fallbackChange: 0.02,   priceDivisor: 100, emoji: "🌿", description: "Oat Futures (CBOT)" },
+  canola:       { symbol: "RS=F",  unit: "bushel", fallbackPrice: 16.50, fallbackChange: 0.08,   priceDivisor: 100, emoji: "🌼", description: "Canola Futures (ICE Canada) · est." },
+  spring_wheat: { symbol: "KE=F",  unit: "bushel", fallbackPrice: 6.80,  fallbackChange: 0.05,   priceDivisor: 100, emoji: "🌱", description: "Hard Red Spring Wheat (KCBT)" },
+  rice:         { symbol: "ZR=F",  unit: "cwt",    fallbackPrice: 15.20, fallbackChange: 0.10,   priceDivisor: 100, emoji: "🍚", description: "Rough Rice Futures (CBOT)" },
+  cotton:       { symbol: "CT=F",  unit: "lb",     fallbackPrice: 0.82,  fallbackChange: -0.01,  priceDivisor: 100, emoji: "☁️", description: "Cotton #2 Futures (ICE)" },
 };
 
 const ONTARIO_CITIES = [
-  { id: "toronto", name: "Toronto", lat: 43.6532, lng: -79.3832, region: "Southern", population: 2731571, demandScore: 95, premium: 0.32, distanceMiles: 65, siloFeePerBushel: 0.04, waitTimeHours: 2.5, marketCapacity: 120000 },
-  { id: "ottawa", name: "Ottawa", lat: 45.4215, lng: -75.6972, region: "Eastern", population: 994837, demandScore: 80, premium: 0.22, distanceMiles: 280, siloFeePerBushel: 0.05, waitTimeHours: 2.0, marketCapacity: 60000 },
-  { id: "hamilton", name: "Hamilton", lat: 43.2557, lng: -79.8711, region: "Southern", population: 536917, demandScore: 85, premium: 0.28, distanceMiles: 35, siloFeePerBushel: 0.04, waitTimeHours: 1.5, marketCapacity: 80000 },
-  { id: "london", name: "London", lat: 42.9849, lng: -81.2453, region: "Southern", population: 422324, demandScore: 70, premium: 0.18, distanceMiles: 80, siloFeePerBushel: 0.05, waitTimeHours: 1.0, marketCapacity: 55000 },
-  { id: "kitchener", name: "Kitchener", lat: 43.4516, lng: -80.4925, region: "Southern", population: 256885, demandScore: 75, premium: 0.20, distanceMiles: 20, siloFeePerBushel: 0.04, waitTimeHours: 0.75, marketCapacity: 45000 },
-  { id: "windsor", name: "Windsor", lat: 42.3149, lng: -83.0364, region: "Southern", population: 217188, demandScore: 60, premium: 0.12, distanceMiles: 175, siloFeePerBushel: 0.06, waitTimeHours: 1.0, marketCapacity: 35000 },
-  { id: "barrie", name: "Barrie", lat: 44.3894, lng: -79.6903, region: "Central", population: 153356, demandScore: 55, premium: 0.14, distanceMiles: 90, siloFeePerBushel: 0.05, waitTimeHours: 1.25, marketCapacity: 28000 },
-  { id: "guelph", name: "Guelph", lat: 43.5448, lng: -80.2482, region: "Southern", population: 132397, demandScore: 78, premium: 0.22, distanceMiles: 12, siloFeePerBushel: 0.04, waitTimeHours: 0.5, marketCapacity: 40000 },
-  { id: "kingston", name: "Kingston", lat: 44.2312, lng: -76.4860, region: "Eastern", population: 132485, demandScore: 65, premium: 0.16, distanceMiles: 220, siloFeePerBushel: 0.05, waitTimeHours: 1.5, marketCapacity: 30000 },
-  { id: "sudbury", name: "Sudbury", lat: 46.4917, lng: -80.9930, region: "Northern", population: 92059, demandScore: 40, premium: 0.08, distanceMiles: 280, siloFeePerBushel: 0.07, waitTimeHours: 2.0, marketCapacity: 18000 },
-  { id: "thunderbay", name: "Thunder Bay", lat: 48.3809, lng: -89.2477, region: "Northern", population: 107909, demandScore: 35, premium: 0.06, distanceMiles: 750, siloFeePerBushel: 0.08, waitTimeHours: 3.0, marketCapacity: 22000 },
-  { id: "peterborough", name: "Peterborough", lat: 44.3091, lng: -78.3197, region: "Central", population: 83651, demandScore: 62, premium: 0.16, distanceMiles: 120, siloFeePerBushel: 0.05, waitTimeHours: 1.0, marketCapacity: 25000 },
+  // Ontario buyers
+  { id: "toronto",      name: "Toronto",          lat: 43.6532, lng: -79.3832,  region: "Southern", population: 2731571, demandScore: 95, premium: 0.32, distanceMiles: 65,   siloFeePerBushel: 0.04, waitTimeHours: 2.5, marketCapacity: 120000 },
+  { id: "ottawa",       name: "Ottawa",            lat: 45.4215, lng: -75.6972,  region: "Eastern",  population: 994837,  demandScore: 80, premium: 0.22, distanceMiles: 280,  siloFeePerBushel: 0.05, waitTimeHours: 2.0, marketCapacity: 60000  },
+  { id: "hamilton",     name: "Hamilton",          lat: 43.2557, lng: -79.8711,  region: "Southern", population: 536917,  demandScore: 85, premium: 0.28, distanceMiles: 35,   siloFeePerBushel: 0.04, waitTimeHours: 1.5, marketCapacity: 80000  },
+  { id: "london",       name: "London",            lat: 42.9849, lng: -81.2453,  region: "Southern", population: 422324,  demandScore: 70, premium: 0.18, distanceMiles: 80,   siloFeePerBushel: 0.05, waitTimeHours: 1.0, marketCapacity: 55000  },
+  { id: "kitchener",    name: "Kitchener",         lat: 43.4516, lng: -80.4925,  region: "Southern", population: 256885,  demandScore: 75, premium: 0.20, distanceMiles: 20,   siloFeePerBushel: 0.04, waitTimeHours: 0.75, marketCapacity: 45000 },
+  { id: "windsor",      name: "Windsor",           lat: 42.3149, lng: -83.0364,  region: "Southern", population: 217188,  demandScore: 60, premium: 0.12, distanceMiles: 175,  siloFeePerBushel: 0.06, waitTimeHours: 1.0, marketCapacity: 35000  },
+  { id: "barrie",       name: "Barrie",            lat: 44.3894, lng: -79.6903,  region: "Central",  population: 153356,  demandScore: 55, premium: 0.14, distanceMiles: 90,   siloFeePerBushel: 0.05, waitTimeHours: 1.25, marketCapacity: 28000 },
+  { id: "guelph",       name: "Guelph",            lat: 43.5448, lng: -80.2482,  region: "Southern", population: 132397,  demandScore: 78, premium: 0.22, distanceMiles: 12,   siloFeePerBushel: 0.04, waitTimeHours: 0.5, marketCapacity: 40000  },
+  { id: "kingston",     name: "Kingston",          lat: 44.2312, lng: -76.4860,  region: "Eastern",  population: 132485,  demandScore: 65, premium: 0.16, distanceMiles: 220,  siloFeePerBushel: 0.05, waitTimeHours: 1.5, marketCapacity: 30000  },
+  { id: "sudbury",      name: "Sudbury",           lat: 46.4917, lng: -80.9930,  region: "Northern", population: 92059,   demandScore: 40, premium: 0.08, distanceMiles: 280,  siloFeePerBushel: 0.07, waitTimeHours: 2.0, marketCapacity: 18000  },
+  { id: "thunderbay",   name: "Thunder Bay",       lat: 48.3809, lng: -89.2477,  region: "Northern", population: 107909,  demandScore: 35, premium: 0.06, distanceMiles: 750,  siloFeePerBushel: 0.08, waitTimeHours: 3.0, marketCapacity: 22000  },
+  { id: "peterborough", name: "Peterborough",      lat: 44.3091, lng: -78.3197,  region: "Central",  population: 83651,   demandScore: 62, premium: 0.16, distanceMiles: 120,  siloFeePerBushel: 0.05, waitTimeHours: 1.0, marketCapacity: 25000  },
+  // National export hubs & interprovincial buyers
+  { id: "montreal",     name: "Montréal, QC",      lat: 45.5017, lng: -73.5673,  region: "Quebec",   population: 1762949, demandScore: 82, premium: 0.26, distanceMiles: 350,  siloFeePerBushel: 0.06, waitTimeHours: 2.5, marketCapacity: 90000  },
+  { id: "winnipeg",     name: "Winnipeg, MB",      lat: 49.8951, lng: -97.1384,  region: "Prairies", population: 778489,  demandScore: 72, premium: 0.20, distanceMiles: 1420, siloFeePerBushel: 0.07, waitTimeHours: 3.0, marketCapacity: 75000  },
+  { id: "halifax_port", name: "Halifax Port, NS",  lat: 44.6488, lng: -63.5752,  region: "Export",   population: 403131,  demandScore: 88, premium: 0.42, distanceMiles: 1100, siloFeePerBushel: 0.12, waitTimeHours: 6.0, marketCapacity: 200000 },
+  { id: "vancouver_port",name:"Vancouver Port, BC",lat: 49.2827, lng: -123.1207, region: "Export",   population: 675218,  demandScore: 92, premium: 0.52, distanceMiles: 2750, siloFeePerBushel: 0.15, waitTimeHours: 8.0, marketCapacity: 350000 },
 ];
 
 let _yahooFinance: any = null;
@@ -494,6 +503,8 @@ router.get("/agrimatch/all-commodity-prices", async (req, res) => {
         change: Math.round(change * 10000) / 10000,
         changePercent: Math.round(rawChangePercent * 100) / 100,
         lastUpdated: new Date().toISOString(),
+        emoji: config.emoji,
+        description: config.description,
       };
     })
   );
@@ -542,6 +553,45 @@ router.post("/agrimatch/scenarios", async (req, res) => {
   }
 
   res.json({ crop, quantity, baseMarketPrice, scenarios });
+});
+
+router.post("/agrimatch/market-intelligence", async (req, res) => {
+  const { prices } = req.body as { prices: Array<{ crop: string; price: number; unit: string; changePercent: number; emoji: string }> };
+  if (!prices?.length) { res.status(400).json({ error: "prices array required" }); return; }
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders();
+
+  const priceLines = prices.map(p =>
+    `${p.emoji ?? ""} ${p.crop.replace("_", " ")}: $${p.price.toFixed(2)}/${p.unit} (${p.changePercent >= 0 ? "+" : ""}${p.changePercent.toFixed(2)}% today)`
+  ).join("\n");
+
+  const systemPrompt = `You are an expert agricultural commodity analyst embedded in AgriMatch, an Ontario farm profitability tool. Provide a concise, sharp market intelligence briefing. Format your response in 4 clearly labelled sections:\n\n**What's Moving Markets Today** (2 sentences — macro drivers of today's price action)\n\n**Top Opportunity** (1-2 sentences — which single crop or buyer offers the best position right now and why)\n\n**Risk to Watch** (1-2 sentences — biggest near-term threat to profitability, name it clearly)\n\n**Your Action This Week** (1 bold, concrete recommendation an Ontario farmer can act on in the next 7 days)\n\nUse plain English. No jargon. Be direct and data-driven. Reference the exact prices given. Total: 120-160 words.`;
+
+  const userMessage = `Today's live commodity prices (${new Date().toLocaleDateString("en-CA")}):\n${priceLines}\n\nGive me a market intelligence briefing for an Ontario grain farmer.`;
+
+  try {
+    const stream = await openai.chat.completions.create({
+      model: "gpt-5.2",
+      max_completion_tokens: 512,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userMessage },
+      ],
+      stream: true,
+    });
+    for await (const chunk of stream) {
+      const content = chunk.choices[0]?.delta?.content;
+      if (content) res.write(`data: ${JSON.stringify({ content })}\n\n`);
+    }
+    res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+    res.end();
+  } catch (err: any) {
+    res.write(`data: ${JSON.stringify({ error: err?.message ?? "AI analysis unavailable" })}\n\n`);
+    res.end();
+  }
 });
 
 export default router;

@@ -32,7 +32,7 @@ const calculateSchema = z.object({
 
 type CalculateFormValues = z.infer<typeof calculateSchema>;
 
-const CROPS = ["Wheat", "Corn", "Soybeans", "Rice", "Cotton"];
+const CROPS = ["Wheat", "Corn", "Soybeans", "Oats", "Canola", "Spring Wheat", "Rice", "Cotton"];
 
 const FIELD_INPUT = "w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all outline-none text-sm";
 
