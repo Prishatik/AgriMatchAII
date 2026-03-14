@@ -621,4 +621,57 @@ router.post("/agrimatch/market-intelligence", async (req, res) => {
   }
 });
 
+router.post("/agrimatch/crop-optimizer", async (req, res) => {
+  const { acres, costPerAcre, fuelCostPerMile, rankings } = req.body as {
+    acres: number;
+    costPerAcre: number;
+    fuelCostPerMile: number;
+    rankings: Array<{
+      crop: string; price: number; yieldPerAcre: number; grossRevenue: number;
+      productionCost: number; netProfit: number; profitPerAcre: number;
+      rank: number; peakMonths: string; changePercent: number; ontarioRelevant: boolean;
+    }>;
+  };
+
+  if (!rankings?.length) { res.status(400).json({ error: "rankings required" }); return; }
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders();
+
+  const ontarioRankings = rankings.filter(r => r.ontarioRelevant);
+  const rankLines = ontarioRankings.map((r, i) =>
+    `#${i + 1} ${r.crop}: $${r.price.toFixed(2)}/bu · ${r.yieldPerAcre} bu/ac · Net profit ${r.netProfit >= 0 ? '+' : ''}$${r.netProfit.toLocaleString()} ($${r.profitPerAcre.toFixed(0)}/ac) · Peak: ${r.peakMonths} · Today: ${r.changePercent >= 0 ? '+' : ''}${r.changePercent.toFixed(2)}%`
+  ).join("\n");
+
+  const today = new Date();
+  const monthName = today.toLocaleString('en-CA', { month: 'long' });
+
+  const systemPrompt = `You are an expert Ontario grain market strategist embedded in AgriMatch AI. An Ontario farmer wants to know which crop gives them the best profitability right now and what to plan for next season. Speak like a trusted advisor — specific, grounded, and direct. Use exact dollar amounts from the data provided. Format in exactly 4 sections with bold headers:\n\n**Best Crop Right Now** — name the #1 ranked crop, give the net profit figure, explain why it's leading today using price movement and market conditions.\n\n**Optimal Sell Timing** — for the top 2 crops, when in the season should they sell? Reference the peak months and how far away they are from ${monthName}. Give a concrete "sell X% now, hold Y% until" split recommendation.\n\n**Key Risk to Watch** — one specific risk (weather, global supply, currency) that could shift these rankings, and which crop is most exposed.\n\n**Next Season Strategy** — given current price trends and seasonal cycles, which crop should this farmer consider planting more of next spring and why?\n\nBe direct. Reference dollar amounts. Total: 180-220 words.`;
+
+  const userMessage = `Farm: ${acres} acres · $${costPerAcre}/acre production cost · $${fuelCostPerMile}/mile fuel · Analysis date: ${monthName} ${today.getFullYear()}\n\nCrop rankings by net profit on ${acres} acres:\n${rankLines}\n\nProvide crop optimization strategy.`;
+
+  try {
+    const stream = await openai.chat.completions.create({
+      model: "gpt-5.2",
+      max_completion_tokens: 600,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userMessage },
+      ],
+      stream: true,
+    });
+    for await (const chunk of stream) {
+      const content = chunk.choices[0]?.delta?.content;
+      if (content) res.write(`data: ${JSON.stringify({ text: content })}\n\n`);
+    }
+    res.write(`data: [DONE]\n\n`);
+    res.end();
+  } catch (err: any) {
+    res.write(`data: ${JSON.stringify({ error: err?.message ?? "AI unavailable" })}\n\n`);
+    res.end();
+  }
+});
+
 export default router;

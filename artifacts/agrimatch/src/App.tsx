@@ -10,6 +10,7 @@ import Scenarios from "@/pages/Scenarios";
 import Advisor from "@/pages/Advisor";
 import Weather from "@/pages/Weather";
 import History from "@/pages/History";
+import Optimizer from "@/pages/Optimizer";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -29,6 +30,7 @@ function Router() {
         <Route path="/routes" component={Routes} />
         <Route path="/market" component={MarketPulse} />
         <Route path="/scenarios" component={Scenarios} />
+        <Route path="/optimizer" component={Optimizer} />
         <Route path="/weather" component={Weather} />
         <Route path="/history" component={History} />
         <Route path="/advisor" component={Advisor} />

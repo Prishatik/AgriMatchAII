@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TrendingDown, Minus, TrendingUp, AlertCircle, ChevronDown, ChevronUp, Info } from 'lucide-react';
@@ -93,6 +93,8 @@ export default function Scenarios() {
       return res.json();
     },
   });
+
+  useEffect(() => { mutation.mutate(); }, []);
 
   const data = mutation.data;
 

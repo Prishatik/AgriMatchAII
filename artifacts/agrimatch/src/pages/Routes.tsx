@@ -37,8 +37,29 @@ export default function Routes() {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem('agrimatch_last_calc');
-      if (raw) setStored(JSON.parse(raw));
+      const history = JSON.parse(localStorage.getItem('agrimatch_history') || '[]');
+      if (history.length > 0) {
+        const latest = history[0];
+        setStored({
+          crop: latest.crop,
+          quantity: latest.quantity,
+          fuelCostPerMile: latest.fuelCostPerMile,
+          marketPrice: latest.marketPrice,
+          laborCostPerBushel: latest.laborCostPerBushel,
+          results: latest.results.map((r: any) => ({
+            city: { id: r.cityName.toLowerCase().replace(/\W/g, ''), name: r.cityName, distanceMiles: r.distanceMiles, region: 'Ontario', premium: 0, waitTimeHours: 1, demandScore: r.score, marketCapacity: 50000, weather: null },
+            profitabilityScore: r.score,
+            netRevenue: r.netRevenue,
+            effectivePrice: latest.marketPrice,
+            transportCost: 0,
+            siloFees: 0,
+            laborCost: 0,
+            harvestRecommendation: r.recommendation,
+            scoreLabel: r.score >= 80 ? 'Excellent' : r.score >= 60 ? 'Good' : 'Fair',
+          })),
+          timestamp: latest.timestamp,
+        });
+      }
     } catch { /* ignore */ }
   }, []);
 
@@ -95,7 +116,7 @@ export default function Routes() {
         <div className="w-16 h-16 rounded-2xl bg-secondary flex items-center justify-center text-3xl">🗺️</div>
         <h2 className="text-xl font-bold text-foreground">No route analysis yet</h2>
         <p className="text-sm text-muted-foreground max-w-xs">
-          Go to the Dashboard, fill in your crop details, and click "Analyze Ontario Market" — then come back here to compare all 12 buyers.
+          Go to the Dashboard, fill in your crop details, and click "Analyze Ontario Market" — then come back here to compare all 16 buyers.
         </p>
         <a href="/" className="mt-2 px-4 py-2 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary/90 transition-colors">
           Go to Dashboard →
@@ -136,7 +157,7 @@ export default function Routes() {
           { label: 'Best buyer', value: sorted[0]?.city.name, sub: `Score ${sorted[0]?.profitabilityScore}/100` },
           { label: 'Top net revenue', value: `$${sorted[0]?.netRevenue.toLocaleString()}`, sub: sorted[0]?.city.name },
           { label: 'Worst buyer', value: sorted[sorted.length - 1]?.city.name, sub: `Score ${sorted[sorted.length - 1]?.profitabilityScore}/100` },
-          { label: 'Avg score', value: Math.round(results.reduce((s, r) => s + r.profitabilityScore, 0) / results.length), sub: 'across 12 cities' },
+          { label: 'Avg score', value: Math.round(results.reduce((s, r) => s + r.profitabilityScore, 0) / results.length), sub: 'across 16 buyers' },
         ].map((s, i) => (
           <div key={i} className="shrink-0">
             <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">{s.label}</p>
