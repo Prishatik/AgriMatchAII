@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Tractor, TrendingUp, ShieldAlert, Leaf } from 'lucide-react';
+import { Tractor, TrendingUp, ShieldAlert, Leaf, Sprout, FlaskConical, Users } from 'lucide-react';
 
 import { useGetCommodityPrice, useGetOntarioCities, useCalculateProfitability, OntarioCity, CityResult } from '@workspace/api-client-react';
 import { useAiAdviceStream } from '@/hooks/use-ai-advice';
@@ -16,12 +16,16 @@ const calculateSchema = z.object({
   crop: z.string().min(1, "Please select a crop"),
   quantity: z.coerce.number().min(1, "Quantity must be at least 1"),
   fuelCostPerMile: z.coerce.number().min(0.01, "Enter valid fuel cost"),
-  laborCostPerBushel: z.coerce.number().min(0, "Labor cost cannot be negative"),
+  seedCostPerBushel: z.coerce.number().min(0),
+  fertilizerCostPerBushel: z.coerce.number().min(0),
+  workersCostPerBushel: z.coerce.number().min(0),
 });
 
 type CalculateFormValues = z.infer<typeof calculateSchema>;
 
 const CROPS = ["Wheat", "Corn", "Soybeans", "Rice", "Cotton"];
+
+const FIELD_INPUT = "w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all outline-none text-sm";
 
 export default function Dashboard() {
   const [selectedCity, setSelectedCity] = useState<OntarioCity | null>(null);
@@ -34,14 +38,23 @@ export default function Dashboard() {
       crop: "Wheat",
       quantity: 5000,
       fuelCostPerMile: 4.50,
-      laborCostPerBushel: 0.12,
+      seedCostPerBushel: 0.45,
+      fertilizerCostPerBushel: 0.38,
+      workersCostPerBushel: 0.12,
     }
   });
 
   const selectedCrop = watch("crop");
   const formQuantity = watch("quantity");
   const formFuelCost = watch("fuelCostPerMile");
-  const formLaborCost = watch("laborCostPerBushel");
+  const formSeed = watch("seedCostPerBushel");
+  const formFertilizer = watch("fertilizerCostPerBushel");
+  const formWorkers = watch("workersCostPerBushel");
+
+  const totalProductionCost = useMemo(
+    () => (Number(formSeed) || 0) + (Number(formFertilizer) || 0) + (Number(formWorkers) || 0),
+    [formSeed, formFertilizer, formWorkers]
+  );
 
   const { data: commodityData, isLoading: isPriceLoading } = useGetCommodityPrice(
     { crop: selectedCrop.toLowerCase() },
@@ -49,18 +62,24 @@ export default function Dashboard() {
   );
 
   const { data: cities = [] } = useGetOntarioCities(undefined, { query: { enabled: true } });
-
   const calculateMutation = useCalculateProfitability();
   const aiAdvice = useAiAdviceStream();
 
+  const breakEvenPrice = useMemo(() => totalProductionCost, [totalProductionCost]);
+  const profitMarginPerBushel = useMemo(() => {
+    if (!commodityData) return null;
+    return commodityData.price - breakEvenPrice;
+  }, [commodityData, breakEvenPrice]);
+
   const onSubmit = (data: CalculateFormValues) => {
     if (!commodityData) return;
+    const totalCost = (data.seedCostPerBushel || 0) + (data.fertilizerCostPerBushel || 0) + (data.workersCostPerBushel || 0);
     calculateMutation.mutate({
       data: {
         crop: data.crop.toLowerCase(),
         quantity: data.quantity,
         fuelCostPerMile: data.fuelCostPerMile,
-        laborCostPerBushel: data.laborCostPerBushel,
+        laborCostPerBushel: totalCost,
         marketPrice: commodityData.price,
       }
     }, {
@@ -76,12 +95,29 @@ export default function Dashboard() {
 
   const handleGetAdvice = () => {
     if (!calculateMutation.data || !commodityData || !selectedCity) return;
+
+    const trend = commodityData.changePercent >= 0 ? 'rising' : 'falling';
+    const topCity = calculateMutation.data.results[0];
+
     aiAdvice.getAdvice({
       crop: selectedCrop,
       quantity: formQuantity,
       marketPrice: commodityData.price,
       results: calculateMutation.data.results,
-      systemContext: `Selected city: ${selectedCity.name}. Harvest recommendation for this city: ${selectedResult?.harvestRecommendation ?? 'unknown'}. Explain profit vs weather tradeoffs.`
+      systemContext: `
+FARM COST BREAKDOWN:
+- Seed cost: $${(Number(formSeed) || 0).toFixed(2)}/bu
+- Fertilizer cost: $${(Number(formFertilizer) || 0).toFixed(2)}/bu
+- Labor/Workers: $${(Number(formWorkers) || 0).toFixed(2)}/bu
+- Total production cost: $${totalProductionCost.toFixed(2)}/bu
+- Break-even price: $${breakEvenPrice.toFixed(2)}/bu
+- Current market price: $${commodityData.price.toFixed(4)}/bu (${trend} ${Math.abs(commodityData.changePercent).toFixed(2)}% today)
+- Profit margin at current price: $${profitMarginPerBushel?.toFixed(4) ?? 'N/A'}/bu
+- Total harvest quantity: ${formQuantity.toLocaleString()} bushels
+- Best ranked city right now: ${topCity?.city.name} (score ${topCity?.profitabilityScore}/100, net $${topCity?.netRevenue?.toLocaleString()})
+- Selected city: ${selectedCity.name} — Harvest status: ${selectedResult?.harvestRecommendation ?? 'unknown'}
+
+The farmer wants to know: how much should they sell NOW vs STORE for later? Give a specific split recommendation in bushels, and name which city/cities to sell to.`
     });
   };
 
@@ -96,86 +132,119 @@ export default function Dashboard() {
     <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
 
       {/* LEFT SIDEBAR */}
-      <aside className="w-[310px] shrink-0 border-r border-border/50 bg-card/50 backdrop-blur flex flex-col z-10 shadow-2xl overflow-y-auto">
+      <aside className="w-[315px] shrink-0 border-r border-border/50 bg-card/50 backdrop-blur flex flex-col z-10 shadow-2xl overflow-y-auto">
 
         {/* Branding */}
-        <div className="p-5 border-b border-border/50">
+        <div className="px-5 py-4 border-b border-border/50">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-emerald-400 flex items-center justify-center shadow-lg shadow-primary/20">
-              <Leaf className="w-6 h-6 text-white" />
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary to-emerald-400 flex items-center justify-center shadow-lg shadow-primary/20">
+              <Leaf className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h1 className="text-xl font-display font-bold text-foreground leading-tight">AgriMatch <span className="text-primary">AI</span></h1>
-              <p className="text-[10px] font-bold text-muted-foreground tracking-widest uppercase">Ontario Command</p>
+              <h1 className="text-lg font-display font-bold text-foreground leading-tight">AgriMatch <span className="text-primary">AI</span></h1>
+              <p className="text-[9px] font-bold text-muted-foreground tracking-widest uppercase">Ontario Command Center</p>
             </div>
           </div>
         </div>
 
-        <div className="p-5 space-y-6 flex-1">
+        <div className="p-4 space-y-5 flex-1">
 
           {/* Calculator */}
           <section>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-2">
-              <Tractor className="w-4 h-4" /> True-Profit Calculator
+            <h3 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-2">
+              <Tractor className="w-3.5 h-3.5" /> True-Profit Calculator
             </h3>
 
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Crop Type</label>
-                <select
-                  {...register("crop")}
-                  className="w-full px-3 py-2.5 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all outline-none text-sm"
-                >
-                  {CROPS.map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
+
+              {/* Crop + Quantity in grid */}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1 col-span-2">
+                  <label className="text-[11px] font-medium text-foreground">Crop Type</label>
+                  <select {...register("crop")} className={FIELD_INPUT}>
+                    {CROPS.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-foreground">Quantity <span className="text-muted-foreground font-normal">bu</span></label>
+                  <input type="number" {...register("quantity")} className={FIELD_INPUT} placeholder="5000" />
+                  {errors.quantity && <p className="text-[10px] text-destructive">{errors.quantity.message}</p>}
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-foreground">Fuel <span className="text-muted-foreground font-normal">$/mi</span></label>
+                  <input type="number" step="0.01" {...register("fuelCostPerMile")} className={FIELD_INPUT} placeholder="4.50" />
+                </div>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground flex justify-between">
-                  Quantity <span className="text-muted-foreground font-normal">Bushels</span>
-                </label>
-                <input
-                  type="number"
-                  {...register("quantity")}
-                  className="w-full px-3 py-2.5 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all outline-none text-sm"
-                  placeholder="5000"
-                />
-                {errors.quantity && <p className="text-[10px] text-destructive">{errors.quantity.message}</p>}
-              </div>
+              {/* Production Costs Section */}
+              <div className="rounded-xl border border-border bg-secondary/20 p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Farm Production Costs</h4>
+                  <span className="text-[10px] font-medium text-muted-foreground">$/Bushel</span>
+                </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground flex justify-between">
-                  Fuel Cost <span className="text-muted-foreground font-normal">$/Mile</span>
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  {...register("fuelCostPerMile")}
-                  className="w-full px-3 py-2.5 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all outline-none text-sm"
-                  placeholder="4.50"
-                />
-                {errors.fuelCostPerMile && <p className="text-[10px] text-destructive">{errors.fuelCostPerMile.message}</p>}
-              </div>
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Sprout className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <div className="flex-1 flex items-center gap-2">
+                      <label className="text-[11px] font-medium text-foreground w-20 shrink-0">Seed</label>
+                      <input
+                        type="number" step="0.01"
+                        {...register("seedCostPerBushel")}
+                        className={cn(FIELD_INPUT, "text-xs py-1.5")}
+                        placeholder="0.45"
+                      />
+                    </div>
+                  </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground flex justify-between">
-                  Labor Cost <span className="text-muted-foreground font-normal">$/Bushel</span>
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  {...register("laborCostPerBushel")}
-                  className="w-full px-3 py-2.5 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all outline-none text-sm"
-                  placeholder="0.12"
-                />
-                {errors.laborCostPerBushel && <p className="text-[10px] text-destructive">{errors.laborCostPerBushel.message}</p>}
-                <p className="text-[10px] text-muted-foreground">Harvest + handling per bushel</p>
+                  <div className="flex items-center gap-2">
+                    <FlaskConical className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                    <div className="flex-1 flex items-center gap-2">
+                      <label className="text-[11px] font-medium text-foreground w-20 shrink-0">Fertilizer</label>
+                      <input
+                        type="number" step="0.01"
+                        {...register("fertilizerCostPerBushel")}
+                        className={cn(FIELD_INPUT, "text-xs py-1.5")}
+                        placeholder="0.38"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Users className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+                    <div className="flex-1 flex items-center gap-2">
+                      <label className="text-[11px] font-medium text-foreground w-20 shrink-0">Workers</label>
+                      <input
+                        type="number" step="0.01"
+                        {...register("workersCostPerBushel")}
+                        className={cn(FIELD_INPUT, "text-xs py-1.5")}
+                        placeholder="0.12"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Total + Break-even */}
+                <div className="pt-2 border-t border-border/60 space-y-1">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-muted-foreground">Total production cost</span>
+                    <span className="font-bold text-foreground">${totalProductionCost.toFixed(2)}/bu</span>
+                  </div>
+                  {commodityData && profitMarginPerBushel !== null && (
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-muted-foreground">Profit margin</span>
+                      <span className={cn("font-bold", profitMarginPerBushel >= 0 ? "text-emerald-500" : "text-red-500")}>
+                        {profitMarginPerBushel >= 0 ? '+' : ''}${profitMarginPerBushel.toFixed(4)}/bu
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <button
                 type="submit"
                 disabled={calculateMutation.isPending || isPriceLoading}
-                className="w-full py-3 mt-1 rounded-lg font-bold text-white bg-gradient-to-r from-primary to-emerald-500 shadow-lg shadow-primary/25 hover:shadow-xl hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 text-sm"
+                className="w-full py-2.5 rounded-lg font-bold text-white bg-gradient-to-r from-primary to-emerald-500 shadow-lg shadow-primary/25 hover:shadow-xl hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 text-sm"
               >
                 {calculateMutation.isPending ? (
                   <span className="flex items-center gap-2">
@@ -188,8 +257,8 @@ export default function Dashboard() {
           </section>
 
           {/* Live Market Price */}
-          <section className="bg-background rounded-2xl p-4 border border-border">
-            <div className="flex items-center justify-between mb-3">
+          <section className="bg-background rounded-xl p-3.5 border border-border">
+            <div className="flex items-center justify-between mb-2.5">
               <h3 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                 <TrendingUp className="w-3 h-3" /> Yahoo Finance Live
               </h3>
@@ -201,22 +270,28 @@ export default function Dashboard() {
 
             {isPriceLoading ? (
               <div className="animate-pulse space-y-2">
-                <div className="h-8 bg-muted rounded w-1/2" />
-                <div className="h-4 bg-muted rounded w-1/3" />
+                <div className="h-7 bg-muted rounded w-1/2" />
+                <div className="h-3 bg-muted rounded w-1/3" />
               </div>
             ) : commodityData ? (
               <div>
-                <div className="flex items-end gap-2 mb-1">
-                  <span className="text-3xl font-display font-bold text-foreground">
-                    ${commodityData.price.toFixed(2)}
-                  </span>
-                  <span className="text-sm text-muted-foreground pb-1 font-medium">/ {commodityData.unit}</span>
+                <div className="flex items-baseline gap-1.5 mb-1">
+                  <span className="text-2xl font-display font-bold text-foreground">${commodityData.price.toFixed(2)}</span>
+                  <span className="text-xs text-muted-foreground font-medium">/ {commodityData.unit}</span>
                 </div>
-                <div className={cn(
-                  "inline-flex items-center gap-1 text-xs font-bold px-2 py-1 rounded",
-                  commodityData.change >= 0 ? "bg-emerald-500/10 text-emerald-500" : "bg-red-500/10 text-red-500"
-                )}>
-                  {commodityData.change >= 0 ? "+" : ""}{commodityData.change.toFixed(2)} ({commodityData.changePercent.toFixed(2)}%)
+                <div className="flex items-center gap-2">
+                  <div className={cn(
+                    "inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded",
+                    commodityData.change >= 0 ? "bg-emerald-500/10 text-emerald-500" : "bg-red-500/10 text-red-500"
+                  )}>
+                    {commodityData.change >= 0 ? "▲" : "▼"} {Math.abs(commodityData.change).toFixed(2)} ({commodityData.changePercent.toFixed(2)}%)
+                  </div>
+                  {commodityData.changePercent > 0.5 && (
+                    <span className="text-[10px] text-emerald-500 font-medium">Prices rising — good time to sell</span>
+                  )}
+                  {commodityData.changePercent < -0.5 && (
+                    <span className="text-[10px] text-amber-500 font-medium">Prices falling — consider storing</span>
+                  )}
                 </div>
               </div>
             ) : null}
@@ -224,18 +299,16 @@ export default function Dashboard() {
         </div>
 
         {/* Map Legend */}
-        <div className="p-5 border-t border-border/50 bg-secondary/10 mt-auto">
-          <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-3">Profit Score Legend</h4>
-          <div className="space-y-2 text-xs">
-            <div className="h-3 rounded-full w-full" style={{ background: 'linear-gradient(to right, #ef4444, #f97316, #eab308, #84cc16, #22c55e)' }} />
+        <div className="px-4 py-4 border-t border-border/50 bg-secondary/10 mt-auto">
+          <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2">Profit Score Legend</h4>
+          <div className="space-y-1.5 text-xs">
+            <div className="h-2.5 rounded-full w-full" style={{ background: 'linear-gradient(to right, #ef4444, #f97316, #eab308, #84cc16, #22c55e)' }} />
             <div className="flex justify-between text-[10px] text-muted-foreground">
-              <span>0 — Poor</span>
-              <span>50 — Fair</span>
-              <span>100 — Excellent</span>
+              <span>0 — Poor</span><span>50 — Fair</span><span>100 — Excellent</span>
             </div>
-            <div className="flex items-center gap-2 mt-2 pt-2 border-t border-border/50">
-              <span className="w-4 h-4 rounded-full border-2 border-amber-500 border-dashed animate-pulse" />
-              <span className="flex items-center gap-1"><ShieldAlert className="w-3 h-3 text-amber-500" /> Travel Alert</span>
+            <div className="flex items-center gap-2 pt-1.5">
+              <span className="w-3.5 h-3.5 rounded-full border-2 border-amber-500 border-dashed animate-pulse shrink-0" />
+              <span className="flex items-center gap-1 text-[10px]"><ShieldAlert className="w-3 h-3 text-amber-500" /> Travel Alert</span>
             </div>
           </div>
         </div>
@@ -250,7 +323,6 @@ export default function Dashboard() {
           selectedCityId={selectedCity?.id}
         />
 
-        {/* AI Advice overlay at bottom */}
         <AnimatePresence>
           {(aiAdvice.text || aiAdvice.isStreaming) && (
             <motion.div
@@ -278,7 +350,7 @@ export default function Dashboard() {
             quantity={formQuantity}
             marketPrice={commodityData?.price ?? 0}
             fuelCostPerMile={formFuelCost}
-            laborCostPerBushel={formLaborCost}
+            laborCostPerBushel={totalProductionCost}
             onClose={() => { setSelectedCity(null); setSelectedResult(undefined); }}
             onGetAdvice={handleGetAdvice}
             isAdviceLoading={aiAdvice.isStreaming}

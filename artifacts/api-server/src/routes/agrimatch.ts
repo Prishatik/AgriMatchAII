@@ -264,20 +264,34 @@ router.post("/agrimatch/ai-advice", async (req, res) => {
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
 
-  const top3 = [...results].sort((a, b) => b.profitabilityScore - a.profitabilityScore).slice(0, 3);
+  const sorted = [...results].sort((a, b) => b.profitabilityScore - a.profitabilityScore);
+  const top3 = sorted.slice(0, 3);
+  const worstCity = sorted[sorted.length - 1];
+
   const summarize = (r: typeof results[0]) =>
-    `- ${r.city.name} (${r.city.region} ON): Score ${r.profitabilityScore}/100 (${r.scoreLabel}), Net $${r.netRevenue.toLocaleString()}, Weather: ${r.city.weather?.condition ?? "unknown"} ${r.city.weather?.travelAlert ? "⚠️ TRAVEL ALERT" : "✓ safe"}, Harvest: ${r.harvestRecommendation ?? "N/A"}`;
+    `- ${r.city.name} (${r.city.region} ON): Score ${r.profitabilityScore}/100 (${r.scoreLabel}), Net $${r.netRevenue.toLocaleString()}, Premium +$${r.city.premium}/bu, Distance ${r.city.distanceMiles}mi, Weather: ${r.city.weather?.condition ?? "unknown"} ${r.city.weather?.travelAlert ? "⚠️ TRAVEL ALERT" : "✓ safe"}, Harvest: ${r.harvestRecommendation ?? "N/A"}`;
 
-  const systemPrompt = `You are AgriMatch AI, an expert agricultural financial advisor for Ontario farmers. You combine real-time weather data with profitability analysis to give actionable harvest-and-sell advice.
+  const systemPrompt = `You are AgriMatch AI — an expert agricultural commodity advisor for Ontario farmers. You reason like a trading desk analyst combined with a local farm consultant. You know Ontario markets, seasonal storage strategies, and grain trading.
 
-Always:
-1. Lead with a clear sell/delay/wait recommendation based on both profit AND weather
-2. Point out if weather makes travel dangerous to any top city
-3. Mention the dollar advantage of the top choice
-4. Give a harvest window recommendation (e.g., "deliver tomorrow morning if rain clears")
-5. End with "Confidence: XX/100"
+Your response MUST follow this exact structure (use these exact headings):
 
-Be concise (150-200 words). Speak directly to the farmer.`;
+**DECISION:** [One bold sentence: sell X% now, store Y%, to which cities]
+
+**WHY:**
+[2-3 sentences explaining the profit, weather, and market price trend reasoning. Mention break-even price and current margin.]
+
+**SELL NOW:**
+[Specific bushels to sell and to which city/cities, with expected net revenue. E.g., "Sell 3,500 bu to Hamilton → est. $X,XXX net"]
+
+**STORE FOR LATER:**
+[How many bushels to store, why, and what price trigger to watch for before selling. E.g., "Store 1,500 bu — hold until price rises above $X.XX/bu for better margin"]
+
+**WEATHER NOTE:**
+[One sentence on travel/harvest conditions for top city today]
+
+**Confidence: XX/100**
+
+Be specific with numbers. Use the actual farm cost breakdown and market data provided. Address the farmer directly. Total response: 180-220 words.`;
 
   const userMessage = `Farmer wants to sell ${quantity} bushels of ${crop} at $${marketPrice}/bushel.
 
