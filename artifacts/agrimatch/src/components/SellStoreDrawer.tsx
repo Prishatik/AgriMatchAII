@@ -28,7 +28,7 @@ function getSellStoreRecommendation(
   commodityData: CommodityData | null,
   breakEvenPerBu: number,
 ) {
-  if (!commodityData) return { sellPct: 70, storePct: 30, urgency: 'neutral' as const };
+  if (!commodityData) return { sellPct: 70, storePct: 30, urgency: 'medium' as const };
 
   const { price, changePercent } = commodityData;
   const aboveBreakEven = price > breakEvenPerBu;
@@ -112,11 +112,12 @@ export function SellStoreDrawer({
     icon: <Warehouse className="w-3.5 h-3.5" />,
   });
 
-  const urgencyConfig = {
+  const URGENCY_CONFIG = {
     high: { label: 'Sell Most Now', color: 'text-amber-500', bg: 'bg-amber-500/10 border-amber-500/30' },
     medium: { label: 'Balanced Split', color: 'text-blue-500', bg: 'bg-blue-500/10 border-blue-500/30' },
     low: { label: 'Prioritize Storage', color: 'text-emerald-500', bg: 'bg-emerald-500/10 border-emerald-500/30' },
-  }[urgency];
+  } as const;
+  const urgencyConfig = URGENCY_CONFIG[urgency] ?? URGENCY_CONFIG.medium;
 
   return (
     <AnimatePresence>

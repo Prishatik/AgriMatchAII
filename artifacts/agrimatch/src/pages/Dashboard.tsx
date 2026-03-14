@@ -107,6 +107,17 @@ export default function Dashboard() {
           const updated = resp.results.find(r => r.city.id === selectedCity.id);
           if (updated) setSelectedResult(updated);
         }
+        try {
+          localStorage.setItem('agrimatch_last_calc', JSON.stringify({
+            crop: data.crop,
+            quantity: data.quantity,
+            fuelCostPerMile: data.fuelCostPerMile,
+            marketPrice: commodityData!.price,
+            laborCostPerBushel: totalCost,
+            results: resp.results,
+            timestamp: Date.now(),
+          }));
+        } catch { /* ignore storage errors */ }
       }
     });
   };
@@ -175,7 +186,7 @@ The farmer wants to know: how much should they sell NOW vs STORE for later? Give
   const resultsMap = calculateMutation.data?.results;
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
+    <div className="flex h-full w-full overflow-hidden bg-background text-foreground">
 
       {/* LEFT SIDEBAR */}
       <aside className="w-[315px] shrink-0 border-r border-border/50 bg-card/50 backdrop-blur flex flex-col z-10 shadow-2xl overflow-y-auto">

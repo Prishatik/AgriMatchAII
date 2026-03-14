@@ -475,4 +475,73 @@ Provide expert recommendation factoring in weather and profit.`;
   }
 });
 
+router.get("/agrimatch/all-commodity-prices", async (req, res) => {
+  const crops = Object.keys(CROP_CONFIG);
+  const prices = await Promise.all(
+    crops.map(async (crop) => {
+      const config = CROP_CONFIG[crop];
+      const liveData = await fetchYahooFinancePrice(config.symbol);
+      const rawPrice = liveData?.price ?? (config.fallbackPrice * config.priceDivisor);
+      const rawChange = liveData?.change ?? config.fallbackChange;
+      const rawChangePercent = liveData?.changePercent ?? (config.fallbackChange / config.fallbackPrice) * 100;
+      const price = rawPrice / config.priceDivisor;
+      const change = rawChange / config.priceDivisor;
+      return {
+        crop,
+        symbol: config.symbol,
+        price: Math.round(price * 10000) / 10000,
+        unit: config.unit,
+        change: Math.round(change * 10000) / 10000,
+        changePercent: Math.round(rawChangePercent * 100) / 100,
+        lastUpdated: new Date().toISOString(),
+      };
+    })
+  );
+  res.json(prices);
+});
+
+router.post("/agrimatch/scenarios", async (req, res) => {
+  const { crop, quantity, baseMarketPrice, fuelCostPerMile, laborCostPerBushel = 0 } = req.body as {
+    crop: string;
+    quantity: number;
+    baseMarketPrice: number;
+    fuelCostPerMile: number;
+    laborCostPerBushel?: number;
+  };
+  if (!crop || !quantity || !baseMarketPrice || !fuelCostPerMile) {
+    res.status(400).json({ error: "crop, quantity, baseMarketPrice, fuelCostPerMile required" }); return;
+  }
+
+  const SCENARIO_DELTAS = {
+    bear: -0.15,
+    base: 0,
+    bull: 0.15,
+  };
+
+  const weatherPromises = ONTARIO_CITIES.map((c) => fetchOpenMeteoWeather(c.lat, c.lng));
+  const weathers = await Promise.all(weatherPromises);
+
+  const scenarios: Record<string, { marketPrice: number; topCity: string; topScore: number; topNetRevenue: number; totalRevenue: number; results: { cityId: string; cityName: string; netRevenue: number; profitabilityScore: number }[] }> = {};
+
+  for (const [label, delta] of Object.entries(SCENARIO_DELTAS)) {
+    const scenarioPrice = Math.max(0, baseMarketPrice * (1 + delta));
+    const results = ONTARIO_CITIES.map((city, i) => {
+      const calc = calcProfitability(city, scenarioPrice, quantity, fuelCostPerMile, laborCostPerBushel, weathers[i].travelAlert);
+      return { cityId: city.id, cityName: city.name, netRevenue: Math.round(calc.netRevenue * 100) / 100, profitabilityScore: calc.profitabilityScore };
+    }).sort((a, b) => b.profitabilityScore - a.profitabilityScore);
+
+    const top = results[0];
+    scenarios[label] = {
+      marketPrice: Math.round(scenarioPrice * 10000) / 10000,
+      topCity: top.cityName,
+      topScore: top.profitabilityScore,
+      topNetRevenue: top.netRevenue,
+      totalRevenue: Math.round(scenarioPrice * quantity * 100) / 100,
+      results,
+    };
+  }
+
+  res.json({ crop, quantity, baseMarketPrice, scenarios });
+});
+
 export default router;
