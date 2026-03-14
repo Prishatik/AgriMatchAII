@@ -221,13 +221,15 @@ function calcProfitability(
   const laborCost = laborCostPerBushel * quantity;
   const netRevenue = (effectivePrice - transportPerBushel - city.siloFeePerBushel - laborCostPerBushel) * quantity;
 
+  // Score is based ONLY on city-specific factors (transport, premium, silo) — not production costs
+  // which are identical for all cities and would collapse the spectrum to all-red if included.
+  const revenueForScoring = (effectivePrice - transportPerBushel - city.siloFeePerBushel) * quantity;
   const maxRev = (marketPrice + 0.38) * quantity;
-  const minRev = (marketPrice - 0.15) * quantity;
+  const minRev = (marketPrice - 0.28) * quantity;
   const range = maxRev - minRev;
-  let rawScore = range > 0 ? ((netRevenue - minRev) / range) * 100 : 50;
+  let rawScore = range > 0 ? ((revenueForScoring - minRev) / range) * 100 : 50;
   if (travelAlert) rawScore -= 15;
   if (city.waitTimeHours > 2) rawScore -= 6;
-  if (laborCostPerBushel > 0.5) rawScore -= 5;
   const profitabilityScore = Math.max(0, Math.min(100, Math.round(rawScore)));
 
   let scoreLabel: string;
