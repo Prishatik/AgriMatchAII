@@ -54,7 +54,7 @@ export function FarmLocationCard({ onLocationSet, farmLocation }: FarmLocationCa
     setError(null);
     try {
       const resp = await fetch(`/api/agrimatch/geocode?address=${encodeURIComponent(query)}`);
-      if (!resp.ok) throw new Error('Location not found — try a city name like "Woodstock, Ontario"');
+      if (!resp.ok) throw new Error('Location not found — try an address like "456 Concession Rd, Woodstock, ON"');
       const loc: FarmLocation = await resp.json();
       onLocationSet(loc);
       setInput(loc.displayName);
@@ -93,7 +93,7 @@ export function FarmLocationCard({ onLocationSet, farmLocation }: FarmLocationCa
           value={input}
           onChange={e => { setInput(e.target.value); setError(null); }}
           onKeyDown={handleKeyDown}
-          placeholder="Your farm city or address..."
+          placeholder="e.g. 456 Concession Rd, Woodstock, ON"
           className="flex-1 px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all outline-none text-xs"
         />
         <button
@@ -115,7 +115,7 @@ export function FarmLocationCard({ onLocationSet, farmLocation }: FarmLocationCa
       {farmLocation && (
         <div className="flex items-center gap-1.5 text-[10px] text-emerald-500 font-medium">
           <CheckCircle2 className="w-3 h-3" />
-          <span>{farmLocation.displayName} — distances recalculated</span>
+          <span>{farmLocation.displayName} — run analysis for updated distances</span>
         </div>
       )}
 

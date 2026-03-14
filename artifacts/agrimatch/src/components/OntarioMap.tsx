@@ -1,13 +1,21 @@
-import React from 'react';
-import { MapContainer, TileLayer, CircleMarker, Tooltip } from 'react-leaflet';
+import React, { useEffect } from 'react';
+import { MapContainer, TileLayer, CircleMarker, Tooltip, Marker, Polyline, useMap } from 'react-leaflet';
+import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { CityResult, OntarioCity } from '@workspace/api-client-react';
+
+interface FarmLocation {
+  lat: number;
+  lng: number;
+  displayName: string;
+}
 
 interface OntarioMapProps {
   cities: OntarioCity[];
   results: CityResult[] | undefined;
   onCityClick: (city: OntarioCity, result?: CityResult) => void;
   selectedCityId?: string;
+  farmLocation?: FarmLocation | null;
 }
 
 function scoreToColor(score: number): string {
@@ -44,7 +52,55 @@ function getWeatherIcon(condition: string): string {
   return '☀️';
 }
 
-export function OntarioMap({ cities, results, onCityClick, selectedCityId }: OntarioMapProps) {
+const farmIcon = L.divIcon({
+  className: '',
+  html: `<div style="
+    position: relative;
+    width: 44px; height: 44px;
+    display: flex; align-items: center; justify-content: center;
+  ">
+    <div style="
+      position: absolute; inset: 0;
+      border-radius: 50%;
+      border: 3px solid #16a34a;
+      animation: farm-pulse 2s ease-in-out infinite;
+      opacity: 0.5;
+    "></div>
+    <div style="
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      background: white;
+      border: 3px solid #16a34a;
+      box-shadow: 0 2px 12px rgba(22,163,74,0.35), 0 0 0 4px rgba(22,163,74,0.12);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+      z-index: 2;
+    ">🏠</div>
+  </div>`,
+  iconSize: [44, 44],
+  iconAnchor: [22, 22],
+  tooltipAnchor: [0, -24],
+});
+
+function FitBoundsToFarm({ farmLocation, top3Cities }: { farmLocation: FarmLocation; top3Cities: CityResult[] }) {
+  const map = useMap();
+  useEffect(() => {
+    const points: L.LatLngExpression[] = [[farmLocation.lat, farmLocation.lng]];
+    top3Cities.forEach(cr => points.push([cr.city.lat, cr.city.lng]));
+    if (points.length > 0) {
+      const bounds = L.latLngBounds(points);
+      map.fitBounds(bounds, { padding: [60, 60], maxZoom: 9, animate: true, duration: 0.8 });
+    }
+  }, [farmLocation.lat, farmLocation.lng, top3Cities.length]);
+  return null;
+}
+
+export function OntarioMap({ cities, results, onCityClick, selectedCityId, farmLocation }: OntarioMapProps) {
+  const sortedResults = results
+    ? [...results].sort((a, b) => b.profitabilityScore - a.profitabilityScore)
+    : [];
+  const top3Cities = sortedResults.slice(0, 3);
+
   return (
     <div className="relative w-full h-full">
       <div className="absolute top-5 left-5 z-[400] pointer-events-none">
@@ -55,6 +111,12 @@ export function OntarioMap({ cities, results, onCityClick, selectedCityId }: Ont
             <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
             {cities.length} Cities Analyzed
           </div>
+          {farmLocation && (
+            <div className="mt-2 flex items-center gap-1.5 text-xs text-emerald-700 font-medium">
+              <span>🏠</span>
+              <span className="truncate max-w-[200px]">{farmLocation.displayName}</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -68,6 +130,26 @@ export function OntarioMap({ cities, results, onCityClick, selectedCityId }: Ont
           attribution='&copy; <a href="https://carto.com/">CartoDB</a>'
           url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
         />
+
+        {farmLocation && (
+          <FitBoundsToFarm farmLocation={farmLocation} top3Cities={top3Cities} />
+        )}
+
+        {farmLocation && top3Cities.length > 0 && top3Cities.map((cr, i) => (
+          <Polyline
+            key={`line-${cr.city.id}`}
+            positions={[
+              [farmLocation.lat, farmLocation.lng],
+              [cr.city.lat, cr.city.lng],
+            ]}
+            pathOptions={{
+              color: i === 0 ? '#16a34a' : i === 1 ? '#3b82f6' : '#a855f7',
+              weight: i === 0 ? 2.5 : 2,
+              dashArray: '8 6',
+              opacity: i === 0 ? 0.7 : 0.45,
+            }}
+          />
+        ))}
 
         {cities.map(city => {
           const result = results?.find(r => r.city.id === city.id);
@@ -121,6 +203,27 @@ export function OntarioMap({ cities, results, onCityClick, selectedCityId }: Ont
             </CircleMarker>
           );
         })}
+
+        {farmLocation && (
+          <Marker
+            position={[farmLocation.lat, farmLocation.lng]}
+            icon={farmIcon}
+            zIndexOffset={1000}
+          >
+            <Tooltip
+              className="agrimatch-tooltip farm-tooltip"
+              direction="top"
+              offset={[0, -4]}
+              opacity={1}
+              permanent
+            >
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontWeight: 800, fontSize: 12, color: '#16a34a', letterSpacing: '0.02em' }}>YOUR FARM</div>
+                <div style={{ fontSize: 10, color: '#555', marginTop: 1, maxWidth: 180 }}>{farmLocation.displayName}</div>
+              </div>
+            </Tooltip>
+          </Marker>
+        )}
       </MapContainer>
 
       <style dangerouslySetInnerHTML={{ __html: `
@@ -136,6 +239,20 @@ export function OntarioMap({ cities, results, onCityClick, selectedCityId }: Ont
         }
         .agrimatch-tooltip.leaflet-tooltip-top:before {
           border-top-color: #e5e7eb;
+        }
+        .farm-tooltip.leaflet-tooltip {
+          background: white;
+          border: 2px solid #16a34a;
+          border-radius: 10px;
+          box-shadow: 0 4px 16px rgba(22,163,74,0.2);
+          padding: 6px 10px;
+        }
+        .farm-tooltip.leaflet-tooltip-top:before {
+          border-top-color: #16a34a;
+        }
+        @keyframes farm-pulse {
+          0%, 100% { transform: scale(1); opacity: 0.5; }
+          50% { transform: scale(1.5); opacity: 0; }
         }
         @keyframes travel-ring {
           0% { stroke-width: 2; stroke-opacity: 1; r: 0; }

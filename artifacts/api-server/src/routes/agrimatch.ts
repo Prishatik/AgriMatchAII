@@ -138,16 +138,33 @@ function haversineDistanceMiles(lat1: number, lng1: number, lat2: number, lng2: 
 
 async function geocodeAddress(address: string): Promise<{ lat: number; lng: number; displayName: string } | null> {
   try {
-    const cityOnly = address.replace(/,?\s*(ontario|on|canada|ca)\s*$/i, '').trim() || address;
-    const params = new URLSearchParams({ city: cityOnly, state: "Ontario", country: "Canada", format: "json", limit: "1", addressdetails: "1" });
+    const cleaned = address.replace(/,?\s*(canada|ca)\s*$/i, '').trim() || address;
+    const hasOntario = /ontario|,\s*on\b/i.test(cleaned);
+    const queryText = hasOntario ? cleaned : `${cleaned}, Ontario, Canada`;
+    const params = new URLSearchParams({
+      q: queryText,
+      countrycodes: "ca",
+      format: "json",
+      limit: "1",
+      addressdetails: "1",
+    });
     const url = `https://nominatim.openstreetmap.org/search?${params.toString()}`;
     const resp = await fetch(url, { headers: { "User-Agent": "AgriMatchAI/1.0 (agrimatch.app)" }, signal: AbortSignal.timeout(6000) });
     if (!resp.ok) return null;
-    const data = await resp.json() as { lat: string; lon: string; display_name: string; address?: { city?: string; town?: string; village?: string; state?: string } }[];
+    const data = await resp.json() as { lat: string; lon: string; display_name: string; address?: { road?: string; house_number?: string; city?: string; town?: string; village?: string; county?: string; state?: string; province?: string } }[];
     if (!data || data.length === 0) return null;
     const r = data[0];
-    const cityName = r.address?.city ?? r.address?.town ?? r.address?.village ?? cityOnly;
-    return { lat: parseFloat(r.lat), lng: parseFloat(r.lon), displayName: `${cityName}, Ontario` };
+    const addr = r.address;
+    const state = addr?.state ?? addr?.province ?? "";
+    if (state && !/ontario/i.test(state)) return null;
+    const parts: string[] = [];
+    if (addr?.house_number && addr?.road) parts.push(`${addr.house_number} ${addr.road}`);
+    else if (addr?.road) parts.push(addr.road);
+    const locality = addr?.city ?? addr?.town ?? addr?.village ?? addr?.county;
+    if (locality) parts.push(locality);
+    parts.push(state || "Ontario");
+    const displayName = parts.join(", ");
+    return { lat: parseFloat(r.lat), lng: parseFloat(r.lon), displayName };
   } catch {
     return null;
   }

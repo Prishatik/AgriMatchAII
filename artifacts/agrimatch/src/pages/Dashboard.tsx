@@ -542,6 +542,7 @@ The farmer wants advice on their best selling strategy.`
           results={resultsMap}
           onCityClick={onCityClick}
           selectedCityId={selectedCity?.id}
+          farmLocation={farmLocation}
         />
 
         {/* Export Report button — appears after first calculation */}
