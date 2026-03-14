@@ -91,7 +91,7 @@ function FitBoundsToFarm({ farmLocation, top3Cities }: { farmLocation: FarmLocat
       const bounds = L.latLngBounds(points);
       map.fitBounds(bounds, { padding: [60, 60], maxZoom: 9, animate: true, duration: 0.8 });
     }
-  }, [farmLocation.lat, farmLocation.lng, top3Cities.length]);
+  }, [farmLocation.lat, farmLocation.lng, top3Cities.map(c => c.city.id).join(',')]);
   return null;
 }
 

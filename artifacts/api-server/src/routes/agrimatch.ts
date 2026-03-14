@@ -389,7 +389,7 @@ router.post("/agrimatch/calculate", async (req, res) => {
   const results = ONTARIO_CITIES.map((city, i) => {
     const weather = weathers[i];
     const demandLevel = city.demandScore >= 75 ? "high" : city.demandScore >= 55 ? "medium" : "low";
-    const distanceOverride = (farmLat && farmLng) ? Math.round(haversineDistanceMiles(farmLat, farmLng, city.lat, city.lng)) : undefined;
+    const distanceOverride = (farmLat != null && farmLng != null) ? Math.round(haversineDistanceMiles(farmLat, farmLng, city.lat, city.lng)) : undefined;
     const calc = calcProfitability(city, marketPrice, quantity, fuelCostPerMile, laborCostPerBushel, weather.travelAlert, distanceOverride);
     const harvestRecommendation = getHarvestRecommendation(weather);
     return {
