@@ -157,13 +157,7 @@ async function geocodeAddress(address: string): Promise<{ lat: number; lng: numb
     const addr = r.address;
     const state = addr?.state ?? addr?.province ?? "";
     if (state && !/ontario/i.test(state)) return null;
-    const parts: string[] = [];
-    if (addr?.house_number && addr?.road) parts.push(`${addr.house_number} ${addr.road}`);
-    else if (addr?.road) parts.push(addr.road);
-    const locality = addr?.city ?? addr?.town ?? addr?.village ?? addr?.county;
-    if (locality) parts.push(locality);
-    parts.push(state || "Ontario");
-    const displayName = parts.join(", ");
+    const displayName = r.display_name || "Ontario";
     return { lat: parseFloat(r.lat), lng: parseFloat(r.lon), displayName };
   } catch {
     return null;

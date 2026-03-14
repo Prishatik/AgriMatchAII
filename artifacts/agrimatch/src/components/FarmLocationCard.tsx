@@ -93,7 +93,7 @@ export function FarmLocationCard({ onLocationSet, farmLocation }: FarmLocationCa
           value={input}
           onChange={e => { setInput(e.target.value); setError(null); }}
           onKeyDown={handleKeyDown}
-          placeholder="e.g. 456 Concession Rd, Woodstock, ON"
+          placeholder="Your farm address (e.g. 456 Concession Rd, Woodstock, ON)"
           className="flex-1 px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all outline-none text-xs"
         />
         <button
@@ -105,6 +105,8 @@ export function FarmLocationCard({ onLocationSet, farmLocation }: FarmLocationCa
           {loading ? '' : 'Locate'}
         </button>
       </div>
+
+      <p className="text-[9px] text-muted-foreground">Enter a city name or full street address for precise distances</p>
 
       {error && (
         <p className="text-[10px] text-destructive flex items-center gap-1">
