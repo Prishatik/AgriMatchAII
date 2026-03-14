@@ -33,72 +33,59 @@
 }
 
 :root {
-  /* Nature-Green Agricultural Command Center - Light Mode */
-  --background: 140 20% 98%;
-  --foreground: 150 30% 12%;
-  
+  --background: 138 20% 97%;
+  --foreground: 142 40% 8%;
   --card: 0 0% 100%;
-  --card-foreground: 150 30% 12%;
-  
+  --card-foreground: 142 40% 8%;
   --popover: 0 0% 100%;
-  --popover-foreground: 150 30% 12%;
-  
-  /* Deep Forest Green */
-  --primary: 142 71% 25%;
-  --primary-foreground: 140 20% 98%;
-  
-  /* Earthy Sage */
-  --secondary: 135 25% 90%;
-  --secondary-foreground: 142 71% 25%;
-  
-  /* Muted earthy gray-green */
-  --muted: 140 10% 92%;
-  --muted-foreground: 140 15% 40%;
-  
-  /* Bright Emerald Accent */
-  --accent: 145 80% 40%;
-  --accent-foreground: 0 0% 100%;
-  
+  --popover-foreground: 142 40% 8%;
+  --primary: 142 71% 28%;
+  --primary-foreground: 138 20% 97%;
+  --secondary: 138 25% 92%;
+  --secondary-foreground: 142 40% 15%;
+  --muted: 138 20% 94%;
+  --muted-foreground: 142 20% 40%;
+  --accent: 142 50% 88%;
+  --accent-foreground: 142 71% 20%;
   --destructive: 0 84% 60%;
-  --destructive-foreground: 0 0% 100%;
-
-  --border: 140 15% 85%;
-  --input: 140 15% 85%;
-  --ring: 142 71% 25%;
-
+  --destructive-foreground: 0 0% 98%;
+  --border: 138 20% 87%;
+  --input: 138 20% 87%;
+  --ring: 142 71% 28%;
+  --chart-1: 142 71% 28%;
+  --chart-2: 43 96% 56%;
+  --chart-3: 0 84% 60%;
+  --chart-4: 199 89% 48%;
+  --chart-5: 262 83% 58%;
+  
   --radius: 0.75rem;
 }
 
 .dark {
-  /* Nature-Green Agricultural Command Center - Dark Mode */
-  --background: 150 20% 8%;
-  --foreground: 140 20% 96%;
-  
-  --card: 150 15% 12%;
-  --card-foreground: 140 20% 96%;
-  
-  --popover: 150 15% 12%;
-  --popover-foreground: 140 20% 96%;
-  
-  /* Bright Emerald for Dark Mode */
-  --primary: 145 65% 45%;
-  --primary-foreground: 150 20% 8%;
-  
-  --secondary: 150 15% 20%;
-  --secondary-foreground: 140 20% 96%;
-  
-  --muted: 150 15% 20%;
-  --muted-foreground: 140 10% 65%;
-  
-  --accent: 142 71% 35%;
-  --accent-foreground: 140 20% 96%;
-  
-  --destructive: 0 62% 30%;
-  --destructive-foreground: 140 20% 96%;
-
-  --border: 150 15% 20%;
-  --input: 150 15% 20%;
-  --ring: 145 65% 45%;
+  --background: 144 20% 6%;
+  --foreground: 138 15% 92%;
+  --card: 144 18% 10%;
+  --card-foreground: 138 15% 92%;
+  --popover: 144 18% 10%;
+  --popover-foreground: 138 15% 92%;
+  --primary: 142 61% 42%;
+  --primary-foreground: 144 20% 6%;
+  --secondary: 144 15% 15%;
+  --secondary-foreground: 138 15% 80%;
+  --muted: 144 15% 14%;
+  --muted-foreground: 138 12% 55%;
+  --accent: 144 40% 18%;
+  --accent-foreground: 142 61% 42%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 98%;
+  --border: 144 15% 18%;
+  --input: 144 15% 18%;
+  --ring: 142 61% 42%;
+  --chart-1: 142 61% 42%;
+  --chart-2: 43 96% 56%;
+  --chart-3: 0 72% 51%;
+  --chart-4: 199 89% 48%;
+  --chart-5: 262 83% 58%;
 }
 
 @layer base {
@@ -120,7 +107,6 @@
   @apply bg-card/80 backdrop-blur-xl border border-border/50 shadow-xl shadow-black/5;
 }
 
-/* Custom pulse animation for AI streaming */
 @keyframes pulse-ring {
   0% { transform: scale(0.8); opacity: 0.5; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
   70% { transform: scale(1); opacity: 1; box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
@@ -129,4 +115,8 @@
 
 .ai-pulse {
   animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.hover-elevate {
+  @apply transition-transform duration-300 hover:-translate-y-1 hover:shadow-lg;
 }

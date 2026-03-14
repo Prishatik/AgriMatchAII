@@ -1,81 +1,77 @@
-# AgriMatch AI Workspace
+# AgriMatch AI — Ontario Agricultural Profitability Engine
 
 ## Overview
+Full-stack agricultural decision tool for Ontario farmers. Enter crop type, quantity, and fuel cost to instantly see true net profit from selling to 12 Ontario city buyers. Features a live interactive map, real commodity prices, real weather data, and AI-powered advice.
 
-AgriMatch AI is an Agentic Decision Engine for agriculture. It helps small-scale farmers know their true net profit before they sell, by calculating hidden costs (transport, silo fees) across multiple retailers and providing AI-powered cognitive reasoning for selling decisions.
+## Architecture
 
-## Stack
+### Artifacts
+- `artifacts/agrimatch` — React + Vite frontend (path: `/`)
+- `artifacts/api-server` — Express backend API (path: `/api`)
 
-- **Monorepo tool**: pnpm workspaces
-- **Node.js version**: 24
-- **Package manager**: pnpm
-- **TypeScript version**: 5.9
-- **API framework**: Express 5
-- **Database**: PostgreSQL + Drizzle ORM
-- **Validation**: Zod (`zod/v4`), `drizzle-zod`
-- **API codegen**: Orval (from OpenAPI spec)
-- **Build**: esbuild (CJS bundle)
-- **Frontend**: React + Vite, Tailwind CSS, Framer Motion
-- **AI**: OpenAI GPT-5.2 via Replit AI Integrations (no user API key needed)
+### Libraries
+- `lib/api-spec` — OpenAPI spec (source of truth) + Orval codegen
+- `lib/api-client-react` — Generated React Query hooks + TypeScript types
+- `lib/api-zod` — Generated Zod validators for Express routes
+- `lib/db` — Drizzle ORM schema + PostgreSQL client
+- `lib/integrations-openai-ai-server` — OpenAI client via Replit AI Integrations
 
-## Structure
+## Backend: api-server
 
-```text
-artifacts-monorepo/
-├── artifacts/
-│   ├── api-server/         # Express API server
-│   └── agrimatch/          # React + Vite frontend (AgriMatch AI dashboard)
-├── lib/
-│   ├── api-spec/           # OpenAPI spec + Orval codegen config
-│   ├── api-client-react/   # Generated React Query hooks
-│   ├── api-zod/            # Generated Zod schemas from OpenAPI
-│   ├── db/                 # Drizzle ORM schema + DB connection
-│   └── integrations-openai-ai-server/  # OpenAI AI integration (server-side)
-├── scripts/
-├── pnpm-workspace.yaml
-├── tsconfig.base.json
-├── tsconfig.json
-└── package.json
-```
+### Key File
+`artifacts/api-server/src/routes/agrimatch.ts`
 
-## Features
+### Endpoints
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/agrimatch/commodity-price?crop=wheat` | Real price from Yahoo Finance (ZW=F, ZC=F, ZS=F, ZR=F, CT=F) |
+| GET | `/api/agrimatch/ontario-cities` | 12 Ontario cities with live Open-Meteo weather |
+| POST | `/api/agrimatch/calculate` | Profitability scores per city (requires crop, quantity, marketPrice, fuelCostPerMile) |
+| POST | `/api/agrimatch/ai-advice` | SSE streaming GPT-5.2 AI advice |
 
-### True-Profit Calculator
-- Farmer selects crop type (Wheat, Corn, Soybeans, Rice, Cotton)
-- Enters quantity in bushels and fuel cost per mile
-- System fetches live commodity price (from `/api/agrimatch/commodity-price`)
-- Calculates net revenue across 3 local retailers using:
-  `Net Revenue = (Market Price + Premium) - (Distance × Fuel Cost) - Silo Fees`
+### External APIs
+- **Yahoo Finance (yahoo-finance2 v3)**: Real commodity futures prices; grain futures are in cents/bushel so divide by 100
+- **Open-Meteo**: Free weather API, no key needed, fetched per city on each request
+- **OpenAI via Replit AI Integrations**: Model `gpt-5.2`, max 8192 tokens, SSE streaming
 
-### Retailer Audit Table
-- Shows 3 retailers: GrainCo Central, FarmersFirst Co-op, AgriMarket Express
-- Displays profitability score (0-100) with animated gauge visual
-- Highlights best retailer with green border
-- Shows alerts for weather/regional issues
+### Ontario Cities
+12 cities seeded: Toronto, Ottawa, Hamilton, London, Kitchener, Windsor, Barrie, Guelph, Kingston, Sudbury, Thunder Bay, Peterborough. Farm reference is Guelph.
 
-### AI Advisor
-- Powered by OpenAI GPT-5.2 via Replit AI Integrations
-- Streams cognitive reasoning via SSE
-- Explains "why" behind the recommendation (not just numbers)
-- Includes hidden cost analysis and specific dollar advantage
+### Profitability Score Formula
+- Net Revenue = (marketPrice + premium - transportPerBushel - siloFeePerBushel) × quantity
+- Score scaled 0-100; penalty -12 for travel alerts, -5 for wait time > 2hrs
+- Labels: Excellent (81-100), Good (61-80), Fair (41-60), Poor (0-40)
 
-## API Endpoints
+## Frontend: agrimatch
 
-- `GET /api/agrimatch/commodity-price?crop=<crop>` — live commodity price data
-- `POST /api/agrimatch/calculate` — profitability calculation for all retailers
-- `POST /api/agrimatch/ai-advice` — SSE streaming AI advisor recommendation
+### Key Components
+- `src/pages/Dashboard.tsx` — 3-column layout: sidebar | map | city panel
+- `src/components/OntarioMap.tsx` — react-leaflet map, CircleMarkers per city
+- `src/components/CityDetailPanel.tsx` — slides in from right on city click
+- `src/components/ScoreGauge.tsx` — 0-100 arc gauge with framer-motion
+- `src/components/AiAdvicePanel.tsx` — SSE streaming AI advice display
+- `src/hooks/use-ai-advice.ts` — SSE streaming hook (fetch + ReadableStream)
 
-## Key Files
+### Map Details
+- react-leaflet MapContainer center [45.5, -79.5], zoom 6
+- CartoDB Positron tile layer
+- CircleMarker color: green (score≥75), amber (≥50), red (<50)
+- Markers sized by population (8-16px radius)
+- Travel alert markers animate with CSS keyframe pulse
 
-- `artifacts/agrimatch/src/pages/Dashboard.tsx` — main dashboard UI
-- `artifacts/agrimatch/src/components/ScoreGauge.tsx` — animated 0-100 score dial
-- `artifacts/agrimatch/src/components/AiAdvicePanel.tsx` — streaming AI advice display
-- `artifacts/agrimatch/src/hooks/use-ai-advice.ts` — SSE streaming hook
-- `artifacts/api-server/src/routes/agrimatch.ts` — backend business logic
-- `lib/api-spec/openapi.yaml` — OpenAPI contract
-- `lib/db/src/schema/` — conversations and messages tables
+### Vite Config
+Deduplication: `["react", "react-dom", "react-leaflet", "leaflet"]` — critical for preventing duplicate React instances with Leaflet
 
-## Environment Variables
+### Theme
+Deep forest green: `--primary: 142 71% 28%` in light mode, `142 61% 42%` in dark mode. Fonts: Outfit (display), DM Sans (body).
 
-- `DATABASE_URL`, `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` — auto-provisioned
-- `AI_INTEGRATIONS_OPENAI_BASE_URL`, `AI_INTEGRATIONS_OPENAI_API_KEY` — auto-provisioned by Replit AI Integrations
+## Database
+PostgreSQL via `DATABASE_URL`. Drizzle ORM. Tables: `conversations`, `messages` (for OpenAI chat history — not primary feature).
+
+## Running
+- Frontend: `pnpm --filter @workspace/agrimatch run dev`
+- Backend: `pnpm --filter @workspace/api-server run dev`
+- Both configured as workflows and always running
+
+## Codegen
+After editing `lib/api-spec/openapi.yaml`, run: `pnpm --filter @workspace/api-spec run codegen`

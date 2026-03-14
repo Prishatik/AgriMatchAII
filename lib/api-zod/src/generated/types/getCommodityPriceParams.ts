@@ -7,8 +7,5 @@
  */
 
 export type GetCommodityPriceParams = {
-  /**
-   * Crop type (wheat, corn, soybeans, rice, cotton)
-   */
   crop: string;
 };

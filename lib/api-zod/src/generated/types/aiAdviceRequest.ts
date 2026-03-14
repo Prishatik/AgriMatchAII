@@ -5,13 +5,12 @@
  * AgriMatch AI API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { RetailerResult } from "./retailerResult";
+import type { CityResult } from "./cityResult";
 
 export interface AiAdviceRequest {
   crop: string;
   quantity: number;
   marketPrice: number;
-  results: RetailerResult[];
-  /** Optional extra context (weather alerts, market news, etc.) */
+  results: CityResult[];
   systemContext?: string | null;
 }

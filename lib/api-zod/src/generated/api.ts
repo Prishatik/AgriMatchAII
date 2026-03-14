@@ -8,7 +8,6 @@
 import * as zod from "zod";
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
@@ -16,7 +15,7 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
- * @summary Get live commodity price
+ * @summary Get live commodity price via Yahoo Finance
  */
 export const GetCommodityPriceQueryParams = zod.object({
   crop: zod.coerce.string(),
@@ -34,13 +33,56 @@ export const GetCommodityPriceResponse = zod.object({
 });
 
 /**
- * @summary Calculate net profitability for all retailers
+ * @summary Get Ontario cities with demand scores, weather, and coordinates
+ */
+export const GetOntarioCitiesQueryParams = zod.object({
+  crop: zod.coerce.string().optional(),
+  quantity: zod.coerce.number().optional(),
+  marketPrice: zod.coerce.number().optional(),
+  fuelCostPerMile: zod.coerce.number().optional(),
+});
+
+export const GetOntarioCitiesResponseItem = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  lat: zod.number(),
+  lng: zod.number(),
+  region: zod.string().describe("Northern \/ Central \/ Southern Ontario"),
+  demandLevel: zod.enum(["high", "medium", "low"]),
+  demandScore: zod.number().describe("0-100 raw demand score"),
+  population: zod.number(),
+  premium: zod
+    .number()
+    .describe("Price premium offered per bushel at this city"),
+  distanceMiles: zod
+    .number()
+    .describe("Reference distance from farm (Guelph farm default)"),
+  siloFeePerBushel: zod.number(),
+  waitTimeHours: zod.number(),
+  weather: zod.object({
+    temperature: zod.number().describe("Temperature in Celsius"),
+    windSpeed: zod.number().describe("Wind speed in km\/h"),
+    precipitation: zod.number().describe("Precipitation in mm"),
+    weatherCode: zod.number().describe("WMO weather code"),
+    condition: zod.string().describe("Human-readable weather condition"),
+    travelAlert: zod.boolean().describe("Whether weather poses a travel risk"),
+  }),
+  profitabilityScore: zod
+    .number()
+    .nullish()
+    .describe("0-100 score (null if not yet calculated)"),
+  netRevenue: zod.number().nullish(),
+});
+export const GetOntarioCitiesResponse = zod.array(GetOntarioCitiesResponseItem);
+
+/**
+ * @summary Calculate net profitability for all Ontario city buyers
  */
 export const CalculateProfitabilityBody = zod.object({
   crop: zod.string(),
-  quantity: zod.number().describe("Quantity in bushels"),
-  marketPrice: zod.number().describe("Current market price per bushel"),
-  fuelCostPerMile: zod.number().describe("Current fuel cost per mile (USD)"),
+  quantity: zod.number(),
+  marketPrice: zod.number(),
+  fuelCostPerMile: zod.number(),
 });
 
 export const CalculateProfitabilityResponse = zod.object({
@@ -49,47 +91,55 @@ export const CalculateProfitabilityResponse = zod.object({
   marketPrice: zod.number(),
   results: zod.array(
     zod.object({
-      retailer: zod.object({
+      city: zod.object({
         id: zod.string(),
         name: zod.string(),
+        lat: zod.number(),
+        lng: zod.number(),
+        region: zod
+          .string()
+          .describe("Northern \/ Central \/ Southern Ontario"),
+        demandLevel: zod.enum(["high", "medium", "low"]),
+        demandScore: zod.number().describe("0-100 raw demand score"),
+        population: zod.number(),
         premium: zod
           .number()
-          .describe("Price premium per unit offered by retailer (USD\/bushel)"),
-        distanceMiles: zod.number().describe("Distance in miles to retailer"),
-        siloFeePerBushel: zod
+          .describe("Price premium offered per bushel at this city"),
+        distanceMiles: zod
           .number()
-          .describe("Silo\/storage fee per bushel at this retailer"),
-        waitTimeHours: zod
+          .describe("Reference distance from farm (Guelph farm default)"),
+        siloFeePerBushel: zod.number(),
+        waitTimeHours: zod.number(),
+        weather: zod.object({
+          temperature: zod.number().describe("Temperature in Celsius"),
+          windSpeed: zod.number().describe("Wind speed in km\/h"),
+          precipitation: zod.number().describe("Precipitation in mm"),
+          weatherCode: zod.number().describe("WMO weather code"),
+          condition: zod.string().describe("Human-readable weather condition"),
+          travelAlert: zod
+            .boolean()
+            .describe("Whether weather poses a travel risk"),
+        }),
+        profitabilityScore: zod
           .number()
-          .describe("Expected wait time in hours at this retailer"),
-        regionAlert: zod
-          .string()
           .nullish()
-          .describe("Any weather or regional alerts affecting this retailer"),
+          .describe("0-100 score (null if not yet calculated)"),
+        netRevenue: zod.number().nullish(),
       }),
-      marketPrice: zod.number(),
-      effectivePrice: zod.number().describe("Market price + premium"),
-      transportCost: zod
-        .number()
-        .describe("Total transport cost (distance x fuel cost per mile)"),
-      siloFees: zod.number().describe("Total silo fees"),
-      netRevenue: zod.number().describe("Final net revenue after all costs"),
-      profitabilityScore: zod
-        .number()
-        .describe("0-100 score indicating how profitable this option is"),
-      scoreLabel: zod
-        .string()
-        .describe(
-          "Human-readable label for the score (e.g. Excellent, Good, Fair, Poor)",
-        ),
-      recommendedAction: zod.string().describe("Brief action recommendation"),
+      effectivePrice: zod.number(),
+      transportCost: zod.number(),
+      siloFees: zod.number(),
+      netRevenue: zod.number(),
+      profitabilityScore: zod.number(),
+      scoreLabel: zod.string(),
+      recommendedAction: zod.string(),
     }),
   ),
-  bestRetailerId: zod.string().describe("ID of the most profitable retailer"),
+  bestCityId: zod.string(),
 });
 
 /**
- * @summary Get AI advisor recommendation with cognitive reasoning
+ * @summary Get AI advisor recommendation with cognitive reasoning (SSE)
  */
 export const GetAiAdviceBody = zod.object({
   crop: zod.string(),
@@ -97,46 +147,51 @@ export const GetAiAdviceBody = zod.object({
   marketPrice: zod.number(),
   results: zod.array(
     zod.object({
-      retailer: zod.object({
+      city: zod.object({
         id: zod.string(),
         name: zod.string(),
+        lat: zod.number(),
+        lng: zod.number(),
+        region: zod
+          .string()
+          .describe("Northern \/ Central \/ Southern Ontario"),
+        demandLevel: zod.enum(["high", "medium", "low"]),
+        demandScore: zod.number().describe("0-100 raw demand score"),
+        population: zod.number(),
         premium: zod
           .number()
-          .describe("Price premium per unit offered by retailer (USD\/bushel)"),
-        distanceMiles: zod.number().describe("Distance in miles to retailer"),
-        siloFeePerBushel: zod
+          .describe("Price premium offered per bushel at this city"),
+        distanceMiles: zod
           .number()
-          .describe("Silo\/storage fee per bushel at this retailer"),
-        waitTimeHours: zod
+          .describe("Reference distance from farm (Guelph farm default)"),
+        siloFeePerBushel: zod.number(),
+        waitTimeHours: zod.number(),
+        weather: zod.object({
+          temperature: zod.number().describe("Temperature in Celsius"),
+          windSpeed: zod.number().describe("Wind speed in km\/h"),
+          precipitation: zod.number().describe("Precipitation in mm"),
+          weatherCode: zod.number().describe("WMO weather code"),
+          condition: zod.string().describe("Human-readable weather condition"),
+          travelAlert: zod
+            .boolean()
+            .describe("Whether weather poses a travel risk"),
+        }),
+        profitabilityScore: zod
           .number()
-          .describe("Expected wait time in hours at this retailer"),
-        regionAlert: zod
-          .string()
           .nullish()
-          .describe("Any weather or regional alerts affecting this retailer"),
+          .describe("0-100 score (null if not yet calculated)"),
+        netRevenue: zod.number().nullish(),
       }),
-      marketPrice: zod.number(),
-      effectivePrice: zod.number().describe("Market price + premium"),
-      transportCost: zod
-        .number()
-        .describe("Total transport cost (distance x fuel cost per mile)"),
-      siloFees: zod.number().describe("Total silo fees"),
-      netRevenue: zod.number().describe("Final net revenue after all costs"),
-      profitabilityScore: zod
-        .number()
-        .describe("0-100 score indicating how profitable this option is"),
-      scoreLabel: zod
-        .string()
-        .describe(
-          "Human-readable label for the score (e.g. Excellent, Good, Fair, Poor)",
-        ),
-      recommendedAction: zod.string().describe("Brief action recommendation"),
+      effectivePrice: zod.number(),
+      transportCost: zod.number(),
+      siloFees: zod.number(),
+      netRevenue: zod.number(),
+      profitabilityScore: zod.number(),
+      scoreLabel: zod.string(),
+      recommendedAction: zod.string(),
     }),
   ),
-  systemContext: zod
-    .string()
-    .nullish()
-    .describe("Optional extra context (weather alerts, market news, etc.)"),
+  systemContext: zod.string().nullish(),
 });
 
 /**

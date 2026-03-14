@@ -5,13 +5,12 @@
  * AgriMatch AI API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { RetailerResult } from "./retailerResult";
+import type { CityResult } from "./cityResult";
 
 export interface ProfitabilityResponse {
   crop: string;
   quantity: number;
   marketPrice: number;
-  results: RetailerResult[];
-  /** ID of the most profitable retailer */
-  bestRetailerId: string;
+  results: CityResult[];
+  bestCityId: string;
 }

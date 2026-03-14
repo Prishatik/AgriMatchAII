@@ -7,16 +7,19 @@
  */
 
 export * from "./aiAdviceRequest";
+export * from "./cityResult";
 export * from "./commodityPrice";
 export * from "./createOpenaiConversationBody";
 export * from "./getCommodityPriceParams";
+export * from "./getOntarioCitiesParams";
 export * from "./healthStatus";
+export * from "./ontarioCity";
+export * from "./ontarioCityDemandLevel";
 export * from "./openaiConversation";
 export * from "./openaiConversationWithMessages";
 export * from "./openaiError";
 export * from "./openaiMessage";
 export * from "./profitabilityRequest";
 export * from "./profitabilityResponse";
-export * from "./retailer";
-export * from "./retailerResult";
 export * from "./sendOpenaiMessageBody";
+export * from "./weatherData";

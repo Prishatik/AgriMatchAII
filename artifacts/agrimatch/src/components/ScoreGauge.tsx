@@ -4,16 +4,14 @@ import { motion } from 'framer-motion';
 
 interface ScoreGaugeProps {
   score: number; // 0 to 100
-  label: string;
   className?: string;
 }
 
-export function ScoreGauge({ score, label, className }: ScoreGaugeProps) {
+export function ScoreGauge({ score, className }: ScoreGaugeProps) {
   const getScoreColor = (s: number) => {
-    if (s <= 40) return 'text-red-500 stroke-red-500';
-    if (s <= 60) return 'text-yellow-500 stroke-yellow-500';
-    if (s <= 80) return 'text-green-500 stroke-green-500';
-    return 'text-emerald-400 stroke-emerald-400';
+    if (s < 50) return 'stroke-red-500 text-red-500';
+    if (s < 75) return 'stroke-amber-500 text-amber-500';
+    return 'stroke-emerald-500 text-emerald-500';
   };
 
   const colorClass = getScoreColor(score);
@@ -31,7 +29,7 @@ export function ScoreGauge({ score, label, className }: ScoreGaugeProps) {
           <path
             d="M 10 90 A 40 40 0 0 1 90 90"
             fill="none"
-            className="stroke-muted"
+            className="stroke-secondary"
             strokeWidth="10"
             strokeLinecap="round"
           />
@@ -42,20 +40,20 @@ export function ScoreGauge({ score, label, className }: ScoreGaugeProps) {
             transition={{ duration: 1.5, ease: "easeOut" }}
             d="M 10 90 A 40 40 0 0 1 90 90"
             fill="none"
-            className={colorClass}
+            className={colorClass.split(' ')[0]}
             strokeWidth="10"
             strokeLinecap="round"
             strokeDasharray={circumference}
           />
         </svg>
-        <div className="absolute bottom-0 text-center">
-          <span className={cn("text-2xl font-bold font-display leading-none", colorClass.split(' ')[0])}>
-            {score}
+        <div className="absolute bottom-0 text-center flex flex-col items-center">
+          <span className={cn("text-2xl font-bold font-display leading-none", colorClass.split(' ')[1])}>
+            {Math.round(score)}
           </span>
         </div>
       </div>
-      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mt-2">
-        {label}
+      <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mt-2">
+        Profit Score
       </span>
     </div>
   );

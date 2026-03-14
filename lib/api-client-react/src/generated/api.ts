@@ -21,7 +21,9 @@ import type {
   CommodityPrice,
   CreateOpenaiConversationBody,
   GetCommodityPriceParams,
+  GetOntarioCitiesParams,
   HealthStatus,
+  OntarioCity,
   OpenaiConversation,
   OpenaiConversationWithMessages,
   OpenaiError,
@@ -41,7 +43,6 @@ type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const getHealthCheckUrl = () => {
@@ -117,7 +118,7 @@ export function useHealthCheck<
 }
 
 /**
- * @summary Get live commodity price
+ * @summary Get live commodity price via Yahoo Finance
  */
 export const getGetCommodityPriceUrl = (params: GetCommodityPriceParams) => {
   const normalizedParams = new URLSearchParams();
@@ -190,7 +191,7 @@ export type GetCommodityPriceQueryResult = NonNullable<
 export type GetCommodityPriceQueryError = ErrorType<unknown>;
 
 /**
- * @summary Get live commodity price
+ * @summary Get live commodity price via Yahoo Finance
  */
 
 export function useGetCommodityPrice<
@@ -217,7 +218,107 @@ export function useGetCommodityPrice<
 }
 
 /**
- * @summary Calculate net profitability for all retailers
+ * @summary Get Ontario cities with demand scores, weather, and coordinates
+ */
+export const getGetOntarioCitiesUrl = (params?: GetOntarioCitiesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/agrimatch/ontario-cities?${stringifiedParams}`
+    : `/api/agrimatch/ontario-cities`;
+};
+
+export const getOntarioCities = async (
+  params?: GetOntarioCitiesParams,
+  options?: RequestInit,
+): Promise<OntarioCity[]> => {
+  return customFetch<OntarioCity[]>(getGetOntarioCitiesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetOntarioCitiesQueryKey = (
+  params?: GetOntarioCitiesParams,
+) => {
+  return [
+    `/api/agrimatch/ontario-cities`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetOntarioCitiesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOntarioCities>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetOntarioCitiesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getOntarioCities>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetOntarioCitiesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getOntarioCities>>
+  > = ({ signal }) => getOntarioCities(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getOntarioCities>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetOntarioCitiesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOntarioCities>>
+>;
+export type GetOntarioCitiesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get Ontario cities with demand scores, weather, and coordinates
+ */
+
+export function useGetOntarioCities<
+  TData = Awaited<ReturnType<typeof getOntarioCities>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetOntarioCitiesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getOntarioCities>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetOntarioCitiesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Calculate net profitability for all Ontario city buyers
  */
 export const getCalculateProfitabilityUrl = () => {
   return `/api/agrimatch/calculate`;
@@ -280,7 +381,7 @@ export type CalculateProfitabilityMutationBody = BodyType<ProfitabilityRequest>;
 export type CalculateProfitabilityMutationError = ErrorType<unknown>;
 
 /**
- * @summary Calculate net profitability for all retailers
+ * @summary Calculate net profitability for all Ontario city buyers
  */
 export const useCalculateProfitability = <
   TError = ErrorType<unknown>,
@@ -303,7 +404,7 @@ export const useCalculateProfitability = <
 };
 
 /**
- * @summary Get AI advisor recommendation with cognitive reasoning
+ * @summary Get AI advisor recommendation with cognitive reasoning (SSE)
  */
 export const getGetAiAdviceUrl = () => {
   return `/api/agrimatch/ai-advice`;
@@ -366,7 +467,7 @@ export type GetAiAdviceMutationBody = BodyType<AiAdviceRequest>;
 export type GetAiAdviceMutationError = ErrorType<unknown>;
 
 /**
- * @summary Get AI advisor recommendation with cognitive reasoning
+ * @summary Get AI advisor recommendation with cognitive reasoning (SSE)
  */
 export const useGetAiAdvice = <
   TError = ErrorType<unknown>,

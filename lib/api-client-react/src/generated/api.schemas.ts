@@ -20,65 +20,84 @@ export interface CommodityPrice {
   lastUpdated: string;
 }
 
-export interface Retailer {
-  id: string;
-  name: string;
-  /** Price premium per unit offered by retailer (USD/bushel) */
-  premium: number;
-  /** Distance in miles to retailer */
-  distanceMiles: number;
-  /** Silo/storage fee per bushel at this retailer */
-  siloFeePerBushel: number;
-  /** Expected wait time in hours at this retailer */
-  waitTimeHours: number;
-  /** Any weather or regional alerts affecting this retailer */
-  regionAlert?: string | null;
+export interface WeatherData {
+  /** Temperature in Celsius */
+  temperature: number;
+  /** Wind speed in km/h */
+  windSpeed: number;
+  /** Precipitation in mm */
+  precipitation: number;
+  /** WMO weather code */
+  weatherCode: number;
+  /** Human-readable weather condition */
+  condition: string;
+  /** Whether weather poses a travel risk */
+  travelAlert: boolean;
 }
 
-export interface RetailerResult {
-  retailer: Retailer;
-  marketPrice: number;
-  /** Market price + premium */
-  effectivePrice: number;
-  /** Total transport cost (distance x fuel cost per mile) */
-  transportCost: number;
-  /** Total silo fees */
-  siloFees: number;
-  /** Final net revenue after all costs */
-  netRevenue: number;
-  /** 0-100 score indicating how profitable this option is */
-  profitabilityScore: number;
-  /** Human-readable label for the score (e.g. Excellent, Good, Fair, Poor) */
-  scoreLabel: string;
-  /** Brief action recommendation */
-  recommendedAction: string;
+export type OntarioCityDemandLevel =
+  (typeof OntarioCityDemandLevel)[keyof typeof OntarioCityDemandLevel];
+
+export const OntarioCityDemandLevel = {
+  high: "high",
+  medium: "medium",
+  low: "low",
+} as const;
+
+export interface OntarioCity {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  /** Northern / Central / Southern Ontario */
+  region: string;
+  demandLevel: OntarioCityDemandLevel;
+  /** 0-100 raw demand score */
+  demandScore: number;
+  population: number;
+  /** Price premium offered per bushel at this city */
+  premium: number;
+  /** Reference distance from farm (Guelph farm default) */
+  distanceMiles: number;
+  siloFeePerBushel: number;
+  waitTimeHours: number;
+  weather: WeatherData;
+  /** 0-100 score (null if not yet calculated) */
+  profitabilityScore?: number | null;
+  netRevenue?: number | null;
 }
 
 export interface ProfitabilityRequest {
   crop: string;
-  /** Quantity in bushels */
   quantity: number;
-  /** Current market price per bushel */
   marketPrice: number;
-  /** Current fuel cost per mile (USD) */
   fuelCostPerMile: number;
+}
+
+export interface CityResult {
+  city: OntarioCity;
+  effectivePrice: number;
+  transportCost: number;
+  siloFees: number;
+  netRevenue: number;
+  profitabilityScore: number;
+  scoreLabel: string;
+  recommendedAction: string;
 }
 
 export interface ProfitabilityResponse {
   crop: string;
   quantity: number;
   marketPrice: number;
-  results: RetailerResult[];
-  /** ID of the most profitable retailer */
-  bestRetailerId: string;
+  results: CityResult[];
+  bestCityId: string;
 }
 
 export interface AiAdviceRequest {
   crop: string;
   quantity: number;
   marketPrice: number;
-  results: RetailerResult[];
-  /** Optional extra context (weather alerts, market news, etc.) */
+  results: CityResult[];
   systemContext?: string | null;
 }
 
@@ -116,8 +135,12 @@ export interface OpenaiError {
 }
 
 export type GetCommodityPriceParams = {
-  /**
-   * Crop type (wheat, corn, soybeans, rice, cotton)
-   */
   crop: string;
+};
+
+export type GetOntarioCitiesParams = {
+  crop?: string;
+  quantity?: number;
+  marketPrice?: number;
+  fuelCostPerMile?: number;
 };

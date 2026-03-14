@@ -19,7 +19,6 @@ paths:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -32,14 +31,13 @@ paths:
     get:
       operationId: getCommodityPrice
       tags: [agrimatch]
-      summary: Get live commodity price
+      summary: Get live commodity price via Yahoo Finance
       parameters:
         - name: crop
           in: query
           required: true
           schema:
             type: string
-            description: Crop type (wheat, corn, soybeans, rice, cotton)
       responses:
         "200":
           description: Current commodity price data
@@ -48,11 +46,47 @@ paths:
               schema:
                 $ref: "#/components/schemas/CommodityPrice"
 
+  /agrimatch/ontario-cities:
+    get:
+      operationId: getOntarioCities
+      tags: [agrimatch]
+      summary: Get Ontario cities with demand scores, weather, and coordinates
+      parameters:
+        - name: crop
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: quantity
+          in: query
+          required: false
+          schema:
+            type: number
+        - name: marketPrice
+          in: query
+          required: false
+          schema:
+            type: number
+        - name: fuelCostPerMile
+          in: query
+          required: false
+          schema:
+            type: number
+      responses:
+        "200":
+          description: Ontario cities with demand and profitability data
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OntarioCity"
+
   /agrimatch/calculate:
     post:
       operationId: calculateProfitability
       tags: [agrimatch]
-      summary: Calculate net profitability for all retailers
+      summary: Calculate net profitability for all Ontario city buyers
       requestBody:
         required: true
         content:
@@ -61,7 +95,7 @@ paths:
               $ref: "#/components/schemas/ProfitabilityRequest"
       responses:
         "200":
-          description: Profitability results for all retailers
+          description: Profitability results
           content:
             application/json:
               schema:
@@ -71,7 +105,7 @@ paths:
     post:
       operationId: getAiAdvice
       tags: [agrimatch]
-      summary: Get AI advisor recommendation with cognitive reasoning
+      summary: Get AI advisor recommendation with cognitive reasoning (SSE)
       requestBody:
         required: true
         content:
@@ -242,75 +276,90 @@ components:
         - changePercent
         - lastUpdated
 
-    Retailer:
+    WeatherData:
+      type: object
+      properties:
+        temperature:
+          type: number
+          description: Temperature in Celsius
+        windSpeed:
+          type: number
+          description: Wind speed in km/h
+        precipitation:
+          type: number
+          description: Precipitation in mm
+        weatherCode:
+          type: integer
+          description: WMO weather code
+        condition:
+          type: string
+          description: Human-readable weather condition
+        travelAlert:
+          type: boolean
+          description: Whether weather poses a travel risk
+      required:
+        - temperature
+        - windSpeed
+        - precipitation
+        - weatherCode
+        - condition
+        - travelAlert
+
+    OntarioCity:
       type: object
       properties:
         id:
           type: string
         name:
           type: string
+        lat:
+          type: number
+        lng:
+          type: number
+        region:
+          type: string
+          description: Northern / Central / Southern Ontario
+        demandLevel:
+          type: string
+          enum: [high, medium, low]
+        demandScore:
+          type: integer
+          description: 0-100 raw demand score
+        population:
+          type: integer
         premium:
           type: number
-          description: Price premium per unit offered by retailer (USD/bushel)
+          description: Price premium offered per bushel at this city
         distanceMiles:
           type: number
-          description: Distance in miles to retailer
+          description: Reference distance from farm (Guelph farm default)
         siloFeePerBushel:
           type: number
-          description: Silo/storage fee per bushel at this retailer
         waitTimeHours:
           type: number
-          description: Expected wait time in hours at this retailer
-        regionAlert:
-          type: string
+        weather:
+          $ref: "#/components/schemas/WeatherData"
+        profitabilityScore:
+          type: integer
           nullable: true
-          description: Any weather or regional alerts affecting this retailer
+          description: 0-100 score (null if not yet calculated)
+        netRevenue:
+          type: number
+          nullable: true
       required:
         - id
         - name
+        - lat
+        - lng
+        - region
+        - demandLevel
+        - demandScore
+        - population
         - premium
         - distanceMiles
         - siloFeePerBushel
         - waitTimeHours
-
-    RetailerResult:
-      type: object
-      properties:
-        retailer:
-          $ref: "#/components/schemas/Retailer"
-        marketPrice:
-          type: number
-        effectivePrice:
-          type: number
-          description: Market price + premium
-        transportCost:
-          type: number
-          description: Total transport cost (distance x fuel cost per mile)
-        siloFees:
-          type: number
-          description: Total silo fees
-        netRevenue:
-          type: number
-          description: Final net revenue after all costs
-        profitabilityScore:
-          type: integer
-          description: 0-100 score indicating how profitable this option is
-        scoreLabel:
-          type: string
-          description: Human-readable label for the score (e.g. Excellent, Good, Fair, Poor)
-        recommendedAction:
-          type: string
-          description: Brief action recommendation
-      required:
-        - retailer
-        - marketPrice
-        - effectivePrice
-        - transportCost
-        - siloFees
-        - netRevenue
-        - profitabilityScore
-        - scoreLabel
-        - recommendedAction
+        - weather
 
     ProfitabilityRequest:
       type: object
@@ -319,18 +368,44 @@ components:
           type: string
         quantity:
           type: number
-          description: Quantity in bushels
         marketPrice:
           type: number
-          description: Current market price per bushel
         fuelCostPerMile:
           type: number
-          description: Current fuel cost per mile (USD)
       required:
         - crop
         - quantity
         - marketPrice
         - fuelCostPerMile
+
+    CityResult:
+      type: object
+      properties:
+        city:
+          $ref: "#/components/schemas/OntarioCity"
+        effectivePrice:
+          type: number
+        transportCost:
+          type: number
+        siloFees:
+          type: number
+        netRevenue:
+          type: number
+        profitabilityScore:
+          type: integer
+        scoreLabel:
+          type: string
+        recommendedAction:
+          type: string
+      required:
+        - city
+        - effectivePrice
+        - transportCost
+        - siloFees
+        - netRevenue
+        - profitabilityScore
+        - scoreLabel
+        - recommendedAction
 
     ProfitabilityResponse:
       type: object
@@ -344,16 +419,15 @@ components:
         results:
           type: array
           items:
-            $ref: "#/components/schemas/RetailerResult"
-        bestRetailerId:
+            $ref: "#/components/schemas/CityResult"
+        bestCityId:
           type: string
-          description: ID of the most profitable retailer
       required:
         - crop
         - quantity
         - marketPrice
         - results
-        - bestRetailerId
+        - bestCityId
 
     AiAdviceRequest:
       type: object
@@ -367,11 +441,10 @@ components:
         results:
           type: array
           items:
-            $ref: "#/components/schemas/RetailerResult"
+            $ref: "#/components/schemas/CityResult"
         systemContext:
           type: string
           nullable: true
-          description: Optional extra context (weather alerts, market news, etc.)
       required:
         - crop
         - quantity

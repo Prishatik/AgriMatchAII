@@ -8,10 +8,7 @@
 
 export interface ProfitabilityRequest {
   crop: string;
-  /** Quantity in bushels */
   quantity: number;
-  /** Current market price per bushel */
   marketPrice: number;
-  /** Current fuel cost per mile (USD) */
   fuelCostPerMile: number;
 }
