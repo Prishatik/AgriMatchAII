@@ -254,11 +254,6 @@ export function OntarioMap({ cities, results, onCityClick, selectedCityId, farmL
           0%, 100% { transform: scale(1); opacity: 0.5; }
           50% { transform: scale(1.5); opacity: 0; }
         }
-        @keyframes travel-ring {
-          0% { stroke-width: 2; stroke-opacity: 1; r: 0; }
-          80% { stroke-width: 6; stroke-opacity: 0.15; }
-          100% { stroke-width: 6; stroke-opacity: 0; }
-        }
       ` }} />
     </div>
   );
