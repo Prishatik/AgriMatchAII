@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Tractor, TrendingUp, ShieldAlert, Leaf, Sprout, FlaskConical, Users } from 'lucide-react';
+import { Tractor, TrendingUp, ShieldAlert, Leaf, Sprout, FlaskConical, Users, Package } from 'lucide-react';
 
 import { useGetCommodityPrice, useGetOntarioCities, useCalculateProfitability, OntarioCity, CityResult } from '@workspace/api-client-react';
 import { useAiAdviceStream } from '@/hooks/use-ai-advice';
@@ -13,6 +13,7 @@ import { CityDetailPanel } from '@/components/CityDetailPanel';
 import { AiAdvicePanel } from '@/components/AiAdvicePanel';
 import { FarmLocationCard } from '@/components/FarmLocationCard';
 import { ChatDrawer } from '@/components/ChatDrawer';
+import { SellStoreDrawer } from '@/components/SellStoreDrawer';
 
 interface FarmLocation {
   lat: number;
@@ -40,6 +41,7 @@ export default function Dashboard() {
   const [selectedResult, setSelectedResult] = useState<CityResult | undefined>(undefined);
   const [hasCalculated, setHasCalculated] = useState(false);
   const [farmLocation, setFarmLocation] = useState<FarmLocation | null>(null);
+  const [sellStoreOpen, setSellStoreOpen] = useState(false);
 
   const { register, handleSubmit, watch, formState: { errors } } = useForm<CalculateFormValues>({
     resolver: zodResolver(calculateSchema),
@@ -328,6 +330,15 @@ The farmer wants to know: how much should they sell NOW vs STORE for later? Give
                   </span>
                 ) : "Analyze Ontario Market"}
               </button>
+
+              <button
+                type="button"
+                onClick={() => setSellStoreOpen(true)}
+                className="w-full py-2.5 rounded-lg font-bold text-foreground bg-secondary border border-border hover:bg-secondary/70 hover:border-primary/40 transition-all flex items-center justify-center gap-2 text-sm"
+              >
+                <Package className="w-4 h-4 text-primary" />
+                Sell vs Store Advisor
+              </button>
             </form>
           </section>
 
@@ -435,6 +446,19 @@ The farmer wants to know: how much should they sell NOW vs STORE for later? Give
 
       {/* Floating AI Chatbot */}
       <ChatDrawer farmContext={chatContext as Record<string, unknown>} />
+
+      {/* Sell vs Store Drawer */}
+      <SellStoreDrawer
+        open={sellStoreOpen}
+        onClose={() => setSellStoreOpen(false)}
+        quantity={qty}
+        crop={selectedCrop}
+        commodityData={commodityData ?? null}
+        totalProductionCostPerBu={totalProductionCost}
+        farmAddress={farmLocation?.displayName}
+        topCityName={calculateMutation.data?.results[0]?.city.name}
+        topCityNetRevenue={calculateMutation.data?.results[0]?.netRevenue}
+      />
     </div>
   );
 }
