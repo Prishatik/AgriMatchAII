@@ -484,6 +484,33 @@ Provide expert recommendation factoring in weather and profit.`;
   }
 });
 
+router.get("/agrimatch/all-price-history", async (req, res) => {
+  const crops = Object.keys(CROP_CONFIG);
+  const period1 = new Date(Date.now() - 32 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const period2 = new Date().toISOString().split('T')[0];
+
+  const histories = await Promise.all(
+    crops.map(async (crop) => {
+      const config = CROP_CONFIG[crop];
+      try {
+        const yf = await getYFInstance();
+        const raw = await yf.historical(config.symbol, { period1, period2, interval: '1d' });
+        const closes = (raw as Array<{ date: Date; close: number; adjClose?: number }>)
+          .map(r => ({
+            date: r.date.toISOString().split('T')[0],
+            close: Math.round(((r.adjClose ?? r.close) / config.priceDivisor) * 10000) / 10000,
+          }))
+          .filter(r => r.close > 0)
+          .slice(-30);
+        return [crop, closes];
+      } catch {
+        return [crop, []];
+      }
+    })
+  );
+  res.json(Object.fromEntries(histories));
+});
+
 router.get("/agrimatch/all-commodity-prices", async (req, res) => {
   const crops = Object.keys(CROP_CONFIG);
   const prices = await Promise.all(

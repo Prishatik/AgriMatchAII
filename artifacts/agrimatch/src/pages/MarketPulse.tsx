@@ -77,10 +77,26 @@ export default function MarketPulse() {
     staleTime: 30000,
   });
 
+  const { data: priceHistory } = useQuery<Record<string, Array<{ date: string; close: number }>>>({
+    queryKey: ['all-price-history'],
+    queryFn: async () => {
+      const res = await fetch('/api/agrimatch/all-price-history');
+      if (!res.ok) throw new Error('Failed');
+      return res.json();
+    },
+    staleTime: 10 * 60 * 1000,
+  });
+
   const sparklines = useMemo(() => {
     if (!prices) return {};
-    return Object.fromEntries(prices.map(p => [p.crop, seededSparkline(p.crop, p.price, p.changePercent)]));
-  }, [prices]);
+    return Object.fromEntries(prices.map(p => {
+      const hist = priceHistory?.[p.crop];
+      if (hist && hist.length >= 5) {
+        return [p.crop, hist.map(h => h.close)];
+      }
+      return [p.crop, seededSparkline(p.crop, p.price, p.changePercent)];
+    }));
+  }, [prices, priceHistory]);
 
   const [aiText, setAiText] = useState('');
   const [aiLoading, setAiLoading] = useState(false);

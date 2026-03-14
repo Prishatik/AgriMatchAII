@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Tractor, TrendingUp, ShieldAlert, Leaf, Sprout, FlaskConical, Users, Package } from 'lucide-react';
+import { Tractor, TrendingUp, ShieldAlert, Leaf, Wheat, ToggleLeft, ToggleRight } from 'lucide-react';
 
 import { useGetCommodityPrice, useGetOntarioCities, useCalculateProfitability, OntarioCity, CityResult } from '@workspace/api-client-react';
 import { useAiAdviceStream } from '@/hooks/use-ai-advice';
@@ -13,7 +13,6 @@ import { CityDetailPanel } from '@/components/CityDetailPanel';
 import { AiAdvicePanel } from '@/components/AiAdvicePanel';
 import { FarmLocationCard } from '@/components/FarmLocationCard';
 import { ChatDrawer } from '@/components/ChatDrawer';
-import { SellStoreDrawer } from '@/components/SellStoreDrawer';
 
 interface FarmLocation {
   lat: number;
@@ -23,11 +22,7 @@ interface FarmLocation {
 
 const calculateSchema = z.object({
   crop: z.string().min(1, "Please select a crop"),
-  quantity: z.coerce.number().min(1, "Quantity must be at least 1"),
   fuelCostPerMile: z.coerce.number().min(0.01, "Enter valid fuel cost"),
-  seedCostTotal: z.coerce.number().min(0),
-  fertilizerCostTotal: z.coerce.number().min(0),
-  workersCostTotal: z.coerce.number().min(0),
 });
 
 type CalculateFormValues = z.infer<typeof calculateSchema>;
@@ -41,36 +36,29 @@ export default function Dashboard() {
   const [selectedResult, setSelectedResult] = useState<CityResult | undefined>(undefined);
   const [hasCalculated, setHasCalculated] = useState(false);
   const [farmLocation, setFarmLocation] = useState<FarmLocation | null>(null);
-  const [sellStoreOpen, setSellStoreOpen] = useState(false);
+
+  // Farmer-friendly quantity inputs
+  const [inputMode, setInputMode] = useState<'acres' | 'bushels'>('acres');
+  const [acres, setAcres] = useState(100);
+  const [yieldPerAcre, setYieldPerAcre] = useState(80);
+  const [costPerAcre, setCostPerAcre] = useState(350);
+  const [directBushels, setDirectBushels] = useState(8000);
+  const [directTotalCost, setDirectTotalCost] = useState(35000);
+
+  const formQuantity = inputMode === 'acres' ? acres * yieldPerAcre : directBushels;
+  const totalProductionCostDollars = inputMode === 'acres' ? costPerAcre * acres : directTotalCost;
+  const totalProductionCost = formQuantity > 0 ? totalProductionCostDollars / formQuantity : 0;
 
   const { register, handleSubmit, watch, formState: { errors } } = useForm<CalculateFormValues>({
     resolver: zodResolver(calculateSchema),
     defaultValues: {
       crop: "Wheat",
-      quantity: 5000,
       fuelCostPerMile: 4.50,
-      seedCostTotal: 2250,
-      fertilizerCostTotal: 1900,
-      workersCostTotal: 600,
     }
   });
 
   const selectedCrop = watch("crop");
-  const formQuantity = watch("quantity");
   const formFuelCost = watch("fuelCostPerMile");
-  const formSeedTotal = watch("seedCostTotal");
-  const formFertilizerTotal = watch("fertilizerCostTotal");
-  const formWorkersTotal = watch("workersCostTotal");
-
-  const qty = Number(formQuantity) || 1;
-  const seedPerBu = useMemo(() => (Number(formSeedTotal) || 0) / qty, [formSeedTotal, qty]);
-  const fertPerBu = useMemo(() => (Number(formFertilizerTotal) || 0) / qty, [formFertilizerTotal, qty]);
-  const workersPerBu = useMemo(() => (Number(formWorkersTotal) || 0) / qty, [formWorkersTotal, qty]);
-
-  const totalProductionCost = useMemo(
-    () => seedPerBu + fertPerBu + workersPerBu,
-    [seedPerBu, fertPerBu, workersPerBu]
-  );
 
   const { data: commodityData, isLoading: isPriceLoading } = useGetCommodityPrice(
     { crop: selectedCrop.toLowerCase() },
@@ -89,14 +77,12 @@ export default function Dashboard() {
 
   const onSubmit = (data: CalculateFormValues) => {
     if (!commodityData) return;
-    const q = Number(data.quantity) || 1;
-    const totalCost = ((data.seedCostTotal || 0) + (data.fertilizerCostTotal || 0) + (data.workersCostTotal || 0)) / q;
     calculateMutation.mutate({
       data: {
         crop: data.crop.toLowerCase(),
-        quantity: data.quantity,
+        quantity: formQuantity,
         fuelCostPerMile: data.fuelCostPerMile,
-        laborCostPerBushel: totalCost,
+        laborCostPerBushel: totalProductionCost,
         marketPrice: commodityData.price,
         ...(farmLocation ? { farmLat: farmLocation.lat, farmLng: farmLocation.lng, farmAddress: farmLocation.displayName } : {}),
       }
@@ -110,10 +96,10 @@ export default function Dashboard() {
         try {
           localStorage.setItem('agrimatch_last_calc', JSON.stringify({
             crop: data.crop,
-            quantity: data.quantity,
+            quantity: formQuantity,
             fuelCostPerMile: data.fuelCostPerMile,
             marketPrice: commodityData!.price,
-            laborCostPerBushel: totalCost,
+            laborCostPerBushel: totalProductionCost,
             results: resp.results,
             timestamp: Date.now(),
           }));
@@ -125,16 +111,13 @@ export default function Dashboard() {
   const chatContext = useMemo(() => ({
     crop: selectedCrop,
     quantity: formQuantity,
+    inputMode,
+    ...(inputMode === 'acres' ? { acres, yieldPerAcre, costPerAcre } : { directBushels, directTotalCost }),
     farmLocation: farmLocation?.displayName ?? 'Ontario (location not set)',
     marketPrice: commodityData?.price,
     marketTrend: commodityData ? (commodityData.changePercent >= 0 ? `rising ${commodityData.changePercent.toFixed(2)}%` : `falling ${Math.abs(commodityData.changePercent).toFixed(2)}%`) : 'unknown',
     costs: {
-      seedTotal: Number(formSeedTotal) || 0,
-      fertilizerTotal: Number(formFertilizerTotal) || 0,
-      workersTotal: Number(formWorkersTotal) || 0,
-      seedPerBu: seedPerBu,
-      fertilizerPerBu: fertPerBu,
-      workersPerBu: workersPerBu,
+      totalDollars: totalProductionCostDollars,
       totalPerBu: totalProductionCost,
     },
     breakEvenPrice,
@@ -146,7 +129,7 @@ export default function Dashboard() {
       distanceMiles: r.city.distanceMiles,
       harvestRecommendation: r.harvestRecommendation,
     })) ?? [],
-  }), [selectedCrop, formQuantity, farmLocation, commodityData, formSeedTotal, formFertilizerTotal, formWorkersTotal, totalProductionCost, breakEvenPrice, profitMarginPerBushel, calculateMutation.data]);
+  }), [selectedCrop, formQuantity, inputMode, acres, yieldPerAcre, costPerAcre, directBushels, directTotalCost, farmLocation, commodityData, totalProductionCostDollars, totalProductionCost, breakEvenPrice, profitMarginPerBushel, calculateMutation.data]);
 
   const handleGetAdvice = () => {
     if (!calculateMutation.data || !commodityData || !selectedCity) return;
@@ -161,12 +144,10 @@ export default function Dashboard() {
       results: calculateMutation.data.results,
       systemContext: `
 FARM LOCATION: ${farmLocation?.displayName ?? 'Ontario (not specified)'}
+INPUT MODE: ${inputMode === 'acres' ? `${acres} acres × ${yieldPerAcre} bu/ac = ${formQuantity.toLocaleString()} bu` : `${formQuantity.toLocaleString()} bu total`}
 
-FARM COST BREAKDOWN:
-- Seed cost: $${(Number(formSeedTotal) || 0).toLocaleString()} total ($${seedPerBu.toFixed(2)}/bu)
-- Fertilizer cost: $${(Number(formFertilizerTotal) || 0).toLocaleString()} total ($${fertPerBu.toFixed(2)}/bu)
-- Workers/Labor: $${(Number(formWorkersTotal) || 0).toLocaleString()} total ($${workersPerBu.toFixed(2)}/bu)
-- Total production cost: $${totalProductionCost.toFixed(2)}/bu
+FARM COST SUMMARY:
+- Total production cost: $${totalProductionCostDollars.toLocaleString()} ($${totalProductionCost.toFixed(2)}/bu)
 - Break-even price: $${breakEvenPrice.toFixed(2)}/bu
 - Current market price: $${commodityData.price.toFixed(4)}/bu (${trend} ${Math.abs(commodityData.changePercent).toFixed(2)}% today)
 - Profit margin at current price: $${profitMarginPerBushel?.toFixed(4) ?? 'N/A'}/bu
@@ -174,7 +155,7 @@ FARM COST BREAKDOWN:
 - Best ranked city right now: ${topCity?.city.name} (score ${topCity?.profitabilityScore}/100, net $${topCity?.netRevenue?.toLocaleString()}, ${topCity?.city.distanceMiles} miles away)
 - Selected city: ${selectedCity.name} — Harvest status: ${selectedResult?.harvestRecommendation ?? 'unknown'}
 
-The farmer wants to know: how much should they sell NOW vs STORE for later? Give a specific split recommendation in bushels, and name which city/cities to sell to.`
+The farmer wants advice on their best selling strategy.`
     });
   };
 
@@ -222,111 +203,149 @@ The farmer wants to know: how much should they sell NOW vs STORE for later? Give
 
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
 
-              {/* Crop + Quantity in grid */}
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1 col-span-2">
-                  <label className="text-[11px] font-medium text-foreground">Crop Type</label>
-                  <select {...register("crop")} className={FIELD_INPUT}>
-                    {CROPS.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-foreground">Quantity <span className="text-muted-foreground font-normal">bu</span></label>
-                  <input type="number" {...register("quantity")} className={FIELD_INPUT} placeholder="5000" />
-                  {errors.quantity && <p className="text-[10px] text-destructive">{errors.quantity.message}</p>}
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-foreground">Fuel <span className="text-muted-foreground font-normal">$/mi</span></label>
-                  <input type="number" step="0.01" {...register("fuelCostPerMile")} className={FIELD_INPUT} placeholder="4.50" />
-                </div>
+              {/* Crop */}
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-foreground">Crop Type</label>
+                <select {...register("crop")} className={FIELD_INPUT}>
+                  {CROPS.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
               </div>
 
-              {/* Production Costs Section — total dollars, auto-divided by quantity */}
-              <div className="rounded-xl border border-border bg-secondary/20 p-3 space-y-2.5">
-                <div>
-                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Farm Production Costs</h4>
-                  <p className="text-[9px] text-muted-foreground mt-0.5">Enter your total spend for this harvest</p>
+              {/* Mode toggle */}
+              <div className="flex rounded-lg border border-border overflow-hidden text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setInputMode('acres')}
+                  className={cn(
+                    "flex-1 py-1.5 flex items-center justify-center gap-1.5 transition-colors",
+                    inputMode === 'acres' ? "bg-primary text-white" : "bg-secondary/40 text-muted-foreground hover:bg-secondary"
+                  )}
+                >
+                  {inputMode === 'acres' ? <ToggleRight className="w-3.5 h-3.5" /> : <ToggleLeft className="w-3.5 h-3.5" />}
+                  By Acres
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputMode('bushels')}
+                  className={cn(
+                    "flex-1 py-1.5 flex items-center justify-center gap-1.5 transition-colors",
+                    inputMode === 'bushels' ? "bg-primary text-white" : "bg-secondary/40 text-muted-foreground hover:bg-secondary"
+                  )}
+                >
+                  {inputMode === 'bushels' ? <ToggleRight className="w-3.5 h-3.5" /> : <ToggleLeft className="w-3.5 h-3.5" />}
+                  By Bushels
+                </button>
+              </div>
+
+              {/* Inputs change by mode */}
+              <AnimatePresence mode="wait">
+                {inputMode === 'acres' ? (
+                  <motion.div key="acres" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="rounded-xl border border-border bg-secondary/20 p-3 space-y-2.5">
+                    <div className="flex items-center gap-1.5 mb-0.5">
+                      <Wheat className="w-3.5 h-3.5 text-amber-500" />
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Harvest Details</span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-foreground">Acres grown</label>
+                        <input
+                          type="number" step="1" value={acres}
+                          onChange={e => setAcres(Number(e.target.value))}
+                          className={cn(FIELD_INPUT, "text-xs py-1.5")}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-foreground">Yield <span className="text-muted-foreground font-normal">bu/ac</span></label>
+                        <input
+                          type="number" step="1" value={yieldPerAcre}
+                          onChange={e => setYieldPerAcre(Number(e.target.value))}
+                          className={cn(FIELD_INPUT, "text-xs py-1.5")}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] bg-primary/5 border border-primary/20 rounded-lg px-2.5 py-1.5">
+                      <span className="text-muted-foreground">= Total harvest</span>
+                      <span className="font-bold text-primary">{(acres * yieldPerAcre).toLocaleString()} bu</span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-medium text-foreground">Cost per acre <span className="text-muted-foreground font-normal">$/ac</span></label>
+                        <span className="text-[9px] text-muted-foreground">= ${yieldPerAcre > 0 ? (costPerAcre / yieldPerAcre).toFixed(2) : '0.00'}/bu</span>
+                      </div>
+                      <div className="relative">
+                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">$</span>
+                        <input
+                          type="number" step="10" value={costPerAcre}
+                          onChange={e => setCostPerAcre(Number(e.target.value))}
+                          className={cn(FIELD_INPUT, "text-xs py-1.5 pl-5")}
+                          placeholder="350"
+                        />
+                      </div>
+                      <p className="text-[9px] text-muted-foreground">All-in: seed, fert, chemicals, machinery, labor · not land rent</p>
+                    </div>
+                  </motion.div>
+                ) : (
+                  <motion.div key="bushels" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="rounded-xl border border-border bg-secondary/20 p-3 space-y-2.5">
+                    <div className="flex items-center gap-1.5 mb-0.5">
+                      <Wheat className="w-3.5 h-3.5 text-amber-500" />
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Harvest Details</span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-foreground">Total bushels harvested</label>
+                      <input
+                        type="number" step="100" value={directBushels}
+                        onChange={e => setDirectBushels(Number(e.target.value))}
+                        className={cn(FIELD_INPUT, "text-xs py-1.5")}
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-medium text-foreground">Total production cost <span className="text-muted-foreground font-normal">$</span></label>
+                        <span className="text-[9px] text-muted-foreground">= ${directBushels > 0 ? (directTotalCost / directBushels).toFixed(2) : '0.00'}/bu</span>
+                      </div>
+                      <div className="relative">
+                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">$</span>
+                        <input
+                          type="number" step="100" value={directTotalCost}
+                          onChange={e => setDirectTotalCost(Number(e.target.value))}
+                          className={cn(FIELD_INPUT, "text-xs py-1.5 pl-5")}
+                          placeholder="35000"
+                        />
+                      </div>
+                      <p className="text-[9px] text-muted-foreground">Seed + fertilizer + chemicals + machinery + labor · not land rent</p>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Fuel */}
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-foreground">Fuel cost <span className="text-muted-foreground font-normal">$/mi (truck)</span></label>
+                <input type="number" step="0.01" {...register("fuelCostPerMile")} className={FIELD_INPUT} placeholder="4.50" />
+                {errors.fuelCostPerMile && <p className="text-[10px] text-destructive">{errors.fuelCostPerMile.message}</p>}
+              </div>
+
+              {/* Summary row */}
+              <div className="rounded-lg bg-secondary/30 border border-border/60 px-3 py-2 space-y-1">
+                <div className="flex justify-between text-[11px]">
+                  <span className="text-muted-foreground">Total cost</span>
+                  <span className="font-bold text-foreground">
+                    ${totalProductionCostDollars.toLocaleString()} → ${totalProductionCost.toFixed(2)}/bu
+                  </span>
                 </div>
-
-                <div className="space-y-2">
-                  {/* Seed */}
-                  <div className="flex items-center gap-2">
-                    <Sprout className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between mb-0.5">
-                        <label className="text-[11px] font-medium text-foreground">Seed</label>
-                        <span className="text-[9px] text-muted-foreground">${seedPerBu.toFixed(3)}/bu</span>
-                      </div>
-                      <div className="relative">
-                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">$</span>
-                        <input
-                          type="number" step="10"
-                          {...register("seedCostTotal")}
-                          className={cn(FIELD_INPUT, "text-xs py-1.5 pl-5")}
-                          placeholder="2250"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Fertilizer */}
-                  <div className="flex items-center gap-2">
-                    <FlaskConical className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between mb-0.5">
-                        <label className="text-[11px] font-medium text-foreground">Fertilizer</label>
-                        <span className="text-[9px] text-muted-foreground">${fertPerBu.toFixed(3)}/bu</span>
-                      </div>
-                      <div className="relative">
-                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">$</span>
-                        <input
-                          type="number" step="10"
-                          {...register("fertilizerCostTotal")}
-                          className={cn(FIELD_INPUT, "text-xs py-1.5 pl-5")}
-                          placeholder="1900"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Workers */}
-                  <div className="flex items-center gap-2">
-                    <Users className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between mb-0.5">
-                        <label className="text-[11px] font-medium text-foreground">Workers</label>
-                        <span className="text-[9px] text-muted-foreground">${workersPerBu.toFixed(3)}/bu</span>
-                      </div>
-                      <div className="relative">
-                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">$</span>
-                        <input
-                          type="number" step="10"
-                          {...register("workersCostTotal")}
-                          className={cn(FIELD_INPUT, "text-xs py-1.5 pl-5")}
-                          placeholder="600"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Total + Profit margin */}
-                <div className="pt-2 border-t border-border/60 space-y-1">
+                {commodityData && profitMarginPerBushel !== null && (
                   <div className="flex justify-between text-[11px]">
-                    <span className="text-muted-foreground">Total cost</span>
-                    <span className="font-bold text-foreground">
-                      ${((Number(formSeedTotal)||0)+(Number(formFertilizerTotal)||0)+(Number(formWorkersTotal)||0)).toLocaleString()} → ${totalProductionCost.toFixed(2)}/bu
+                    <span className="text-muted-foreground">Profit margin</span>
+                    <span className={cn("font-bold", profitMarginPerBushel >= 0 ? "text-emerald-500" : "text-red-500")}>
+                      {profitMarginPerBushel >= 0 ? '+' : ''}${profitMarginPerBushel.toFixed(2)}/bu
                     </span>
                   </div>
-                  {commodityData && profitMarginPerBushel !== null && (
-                    <div className="flex justify-between text-[11px]">
-                      <span className="text-muted-foreground">Profit margin</span>
-                      <span className={cn("font-bold", profitMarginPerBushel >= 0 ? "text-emerald-500" : "text-red-500")}>
-                        {profitMarginPerBushel >= 0 ? '+' : ''}${profitMarginPerBushel.toFixed(2)}/bu
-                      </span>
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
 
               <button
@@ -340,15 +359,6 @@ The farmer wants to know: how much should they sell NOW vs STORE for later? Give
                     Analyzing...
                   </span>
                 ) : "Analyze Ontario Market"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSellStoreOpen(true)}
-                className="w-full py-2.5 rounded-lg font-bold text-foreground bg-secondary border border-border hover:bg-secondary/70 hover:border-primary/40 transition-all flex items-center justify-center gap-2 text-sm"
-              >
-                <Package className="w-4 h-4 text-primary" />
-                Sell vs Store Advisor
               </button>
             </form>
           </section>
@@ -458,18 +468,6 @@ The farmer wants to know: how much should they sell NOW vs STORE for later? Give
       {/* Floating AI Chatbot */}
       <ChatDrawer farmContext={chatContext as Record<string, unknown>} />
 
-      {/* Sell vs Store Drawer */}
-      <SellStoreDrawer
-        open={sellStoreOpen}
-        onClose={() => setSellStoreOpen(false)}
-        quantity={qty}
-        crop={selectedCrop}
-        commodityData={commodityData ?? null}
-        totalProductionCostPerBu={totalProductionCost}
-        farmAddress={farmLocation?.displayName}
-        topCityName={calculateMutation.data?.results[0]?.city.name}
-        topCityNetRevenue={calculateMutation.data?.results[0]?.netRevenue}
-      />
     </div>
   );
 }
