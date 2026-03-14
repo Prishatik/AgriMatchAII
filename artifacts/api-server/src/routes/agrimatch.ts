@@ -119,6 +119,91 @@ function getHarvestRecommendation(weather: { temperature: number; windSpeed: num
   return `Delay recommended — ${issues.join(", ")}`;
 }
 
+function haversineDistanceMiles(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 3958.8;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function geocodeAddress(address: string): Promise<{ lat: number; lng: number; displayName: string } | null> {
+  try {
+    const cityOnly = address.replace(/,?\s*(ontario|on|canada|ca)\s*$/i, '').trim() || address;
+    const params = new URLSearchParams({ city: cityOnly, state: "Ontario", country: "Canada", format: "json", limit: "1", addressdetails: "1" });
+    const url = `https://nominatim.openstreetmap.org/search?${params.toString()}`;
+    const resp = await fetch(url, { headers: { "User-Agent": "AgriMatchAI/1.0 (agrimatch.app)" }, signal: AbortSignal.timeout(6000) });
+    if (!resp.ok) return null;
+    const data = await resp.json() as { lat: string; lon: string; display_name: string; address?: { city?: string; town?: string; village?: string; state?: string } }[];
+    if (!data || data.length === 0) return null;
+    const r = data[0];
+    const cityName = r.address?.city ?? r.address?.town ?? r.address?.village ?? cityOnly;
+    return { lat: parseFloat(r.lat), lng: parseFloat(r.lon), displayName: `${cityName}, Ontario` };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchFarmForecast(lat: number, lng: number): Promise<{
+  days: { date: string; label: string; tempMax: number; tempMin: number; precipitation: number; windMax: number; condition: string; score: number }[];
+  bestDay: { date: string; label: string; reason: string } | null;
+}> {
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code&timezone=America%2FToronto&forecast_days=7`;
+    const resp = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (!resp.ok) throw new Error("forecast failed");
+    const data = await resp.json() as {
+      daily: {
+        time: string[];
+        temperature_2m_max: number[];
+        temperature_2m_min: number[];
+        precipitation_sum: number[];
+        wind_speed_10m_max: number[];
+        weather_code: number[];
+      };
+    };
+    const d = data.daily;
+    const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const days = d.time.map((date, i) => {
+      const code = d.weather_code[i];
+      let condition = "Clear";
+      if (code >= 95) condition = "Thunderstorm";
+      else if (code >= 71) condition = "Snow";
+      else if (code >= 61) condition = "Rain";
+      else if (code >= 51) condition = "Drizzle";
+      else if (code >= 45) condition = "Fog";
+      else if (code >= 1) condition = "Partly Cloudy";
+
+      const tempOk = d.temperature_2m_max[i] >= 3 && d.temperature_2m_max[i] <= 32;
+      const precipOk = d.precipitation_sum[i] < 2;
+      const windOk = d.wind_speed_10m_max[i] < 40;
+      const clearOk = code < 61;
+
+      let score = 0;
+      if (tempOk) score += 30;
+      if (precipOk) score += 35;
+      if (windOk) score += 20;
+      if (clearOk) score += 15;
+
+      const dayOfWeek = DAY_NAMES[new Date(date + "T12:00:00").getDay()];
+      return { date, label: dayOfWeek, tempMax: d.temperature_2m_max[i], tempMin: d.temperature_2m_min[i], precipitation: d.precipitation_sum[i], windMax: d.wind_speed_10m_max[i], condition, score };
+    });
+
+    const best = days.slice(0, 7).reduce((best, d) => d.score > best.score ? d : best, days[0]);
+    let reason = "Clear skies and light winds";
+    if (best.precipitation < 1 && best.windMax < 30) reason = "Dry and calm — ideal equipment conditions";
+    else if (best.precipitation < 2) reason = "Minimal rain forecast";
+    else if (best.windMax < 35) reason = "Manageable wind speeds";
+
+    const dateObj = new Date(best.date + "T12:00:00");
+    const fullLabel = dateObj.toLocaleDateString("en-CA", { weekday: "long", month: "short", day: "numeric" });
+
+    return { days, bestDay: { date: best.date, label: fullLabel, reason } };
+  } catch {
+    return { days: [], bestDay: null };
+  }
+}
+
 function calcProfitability(
   city: typeof ONTARIO_CITIES[0],
   marketPrice: number,
@@ -126,9 +211,11 @@ function calcProfitability(
   fuelCostPerMile: number,
   laborCostPerBushel: number,
   travelAlert: boolean,
+  distanceOverride?: number,
 ) {
   const effectivePrice = marketPrice + city.premium;
-  const transportCost = city.distanceMiles * fuelCostPerMile * 2;
+  const distanceMiles = distanceOverride ?? city.distanceMiles;
+  const transportCost = distanceMiles * fuelCostPerMile * 2;
   const transportPerBushel = transportCost / quantity;
   const siloFees = city.siloFeePerBushel * quantity;
   const laborCost = laborCostPerBushel * quantity;
@@ -210,11 +297,69 @@ router.get("/agrimatch/ontario-cities", async (req, res) => {
   res.json(results);
 });
 
+router.get("/agrimatch/geocode", async (req, res) => {
+  const address = req.query.address as string;
+  if (!address || address.trim().length < 2) { res.status(400).json({ error: "Address required" }); return; }
+  const result = await geocodeAddress(address.trim());
+  if (!result) { res.status(404).json({ error: "Location not found in Ontario" }); return; }
+  res.json(result);
+});
+
+router.get("/agrimatch/farm-forecast", async (req, res) => {
+  const lat = parseFloat(req.query.lat as string);
+  const lng = parseFloat(req.query.lng as string);
+  if (isNaN(lat) || isNaN(lng)) { res.status(400).json({ error: "lat and lng required" }); return; }
+  const forecast = await fetchFarmForecast(lat, lng);
+  res.json(forecast);
+});
+
+router.post("/agrimatch/chat", async (req, res) => {
+  const { messages, farmContext } = req.body as {
+    messages: { role: "user" | "assistant"; content: string }[];
+    farmContext?: Record<string, unknown>;
+  };
+  if (!messages || !Array.isArray(messages)) { res.status(400).json({ error: "messages required" }); return; }
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+
+  const contextStr = farmContext ? JSON.stringify(farmContext, null, 2) : "No farm data loaded yet.";
+  const systemPrompt = `You are AgriMatch AI, a farm advisor chatbot for Ontario grain farmers. You have access to the farmer's live market data, costs, and profitability analysis.
+
+Current farm context:
+${contextStr}
+
+Answer questions conversationally and specifically. Always use numbers from the context when relevant. If asked about harvest timing, reference the 7-day forecast. If asked about selling strategy, reference the city profitability scores. Keep responses concise (2-4 sentences unless more detail is specifically requested). Speak directly to the farmer.`;
+
+  try {
+    const stream = await openai.chat.completions.create({
+      model: "gpt-5.2",
+      max_completion_tokens: 1024,
+      messages: [
+        { role: "system", content: systemPrompt },
+        ...messages,
+      ],
+      stream: true,
+    });
+    for await (const chunk of stream) {
+      const content = chunk.choices[0]?.delta?.content;
+      if (content) res.write(`data: ${JSON.stringify({ content })}\n\n`);
+    }
+    res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+    res.end();
+  } catch (err) {
+    console.error("Chat error:", err);
+    res.write(`data: ${JSON.stringify({ error: "AI unavailable" })}\n\n`);
+    res.end();
+  }
+});
+
 router.post("/agrimatch/calculate", async (req, res) => {
   const parseResult = CalculateProfitabilityBody.safeParse(req.body);
   if (!parseResult.success) { res.status(400).json({ error: "Invalid request" }); return; }
 
-  const { crop, quantity, marketPrice, fuelCostPerMile, laborCostPerBushel = 0 } = parseResult.data;
+  const { crop, quantity, marketPrice, fuelCostPerMile, laborCostPerBushel = 0, farmLat, farmLng } = parseResult.data;
 
   const weatherPromises = ONTARIO_CITIES.map((c) => fetchOpenMeteoWeather(c.lat, c.lng));
   const weathers = await Promise.all(weatherPromises);
@@ -222,11 +367,13 @@ router.post("/agrimatch/calculate", async (req, res) => {
   const results = ONTARIO_CITIES.map((city, i) => {
     const weather = weathers[i];
     const demandLevel = city.demandScore >= 75 ? "high" : city.demandScore >= 55 ? "medium" : "low";
-    const calc = calcProfitability(city, marketPrice, quantity, fuelCostPerMile, laborCostPerBushel, weather.travelAlert);
+    const distanceOverride = (farmLat && farmLng) ? Math.round(haversineDistanceMiles(farmLat, farmLng, city.lat, city.lng)) : undefined;
+    const calc = calcProfitability(city, marketPrice, quantity, fuelCostPerMile, laborCostPerBushel, weather.travelAlert, distanceOverride);
     const harvestRecommendation = getHarvestRecommendation(weather);
     return {
       city: {
         ...city,
+        distanceMiles: distanceOverride ?? city.distanceMiles,
         demandLevel,
         weather,
         profitabilityScore: calc.profitabilityScore,

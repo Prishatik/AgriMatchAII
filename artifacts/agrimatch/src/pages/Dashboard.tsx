@@ -11,6 +11,14 @@ import { cn } from '@/lib/utils';
 import { OntarioMap } from '@/components/OntarioMap';
 import { CityDetailPanel } from '@/components/CityDetailPanel';
 import { AiAdvicePanel } from '@/components/AiAdvicePanel';
+import { FarmLocationCard } from '@/components/FarmLocationCard';
+import { ChatDrawer } from '@/components/ChatDrawer';
+
+interface FarmLocation {
+  lat: number;
+  lng: number;
+  displayName: string;
+}
 
 const calculateSchema = z.object({
   crop: z.string().min(1, "Please select a crop"),
@@ -31,6 +39,7 @@ export default function Dashboard() {
   const [selectedCity, setSelectedCity] = useState<OntarioCity | null>(null);
   const [selectedResult, setSelectedResult] = useState<CityResult | undefined>(undefined);
   const [hasCalculated, setHasCalculated] = useState(false);
+  const [farmLocation, setFarmLocation] = useState<FarmLocation | null>(null);
 
   const { register, handleSubmit, watch, formState: { errors } } = useForm<CalculateFormValues>({
     resolver: zodResolver(calculateSchema),
@@ -81,6 +90,7 @@ export default function Dashboard() {
         fuelCostPerMile: data.fuelCostPerMile,
         laborCostPerBushel: totalCost,
         marketPrice: commodityData.price,
+        ...(farmLocation ? { farmLat: farmLocation.lat, farmLng: farmLocation.lng, farmAddress: farmLocation.displayName } : {}),
       }
     }, {
       onSuccess: (resp) => {
@@ -92,6 +102,29 @@ export default function Dashboard() {
       }
     });
   };
+
+  const chatContext = useMemo(() => ({
+    crop: selectedCrop,
+    quantity: formQuantity,
+    farmLocation: farmLocation?.displayName ?? 'Ontario (location not set)',
+    marketPrice: commodityData?.price,
+    marketTrend: commodityData ? (commodityData.changePercent >= 0 ? `rising ${commodityData.changePercent.toFixed(2)}%` : `falling ${Math.abs(commodityData.changePercent).toFixed(2)}%`) : 'unknown',
+    costs: {
+      seed: Number(formSeed) || 0,
+      fertilizer: Number(formFertilizer) || 0,
+      workers: Number(formWorkers) || 0,
+      total: totalProductionCost,
+    },
+    breakEvenPrice,
+    profitMarginPerBushel: profitMarginPerBushel ?? null,
+    topCities: calculateMutation.data?.results.slice(0, 3).map(r => ({
+      city: r.city.name,
+      score: r.profitabilityScore,
+      netRevenue: r.netRevenue,
+      distanceMiles: r.city.distanceMiles,
+      harvestRecommendation: r.harvestRecommendation,
+    })) ?? [],
+  }), [selectedCrop, formQuantity, farmLocation, commodityData, formSeed, formFertilizer, formWorkers, totalProductionCost, breakEvenPrice, profitMarginPerBushel, calculateMutation.data]);
 
   const handleGetAdvice = () => {
     if (!calculateMutation.data || !commodityData || !selectedCity) return;
@@ -105,6 +138,8 @@ export default function Dashboard() {
       marketPrice: commodityData.price,
       results: calculateMutation.data.results,
       systemContext: `
+FARM LOCATION: ${farmLocation?.displayName ?? 'Ontario (not specified)'}
+
 FARM COST BREAKDOWN:
 - Seed cost: $${(Number(formSeed) || 0).toFixed(2)}/bu
 - Fertilizer cost: $${(Number(formFertilizer) || 0).toFixed(2)}/bu
@@ -114,7 +149,7 @@ FARM COST BREAKDOWN:
 - Current market price: $${commodityData.price.toFixed(4)}/bu (${trend} ${Math.abs(commodityData.changePercent).toFixed(2)}% today)
 - Profit margin at current price: $${profitMarginPerBushel?.toFixed(4) ?? 'N/A'}/bu
 - Total harvest quantity: ${formQuantity.toLocaleString()} bushels
-- Best ranked city right now: ${topCity?.city.name} (score ${topCity?.profitabilityScore}/100, net $${topCity?.netRevenue?.toLocaleString()})
+- Best ranked city right now: ${topCity?.city.name} (score ${topCity?.profitabilityScore}/100, net $${topCity?.netRevenue?.toLocaleString()}, ${topCity?.city.distanceMiles} miles away)
 - Selected city: ${selectedCity.name} — Harvest status: ${selectedResult?.harvestRecommendation ?? 'unknown'}
 
 The farmer wants to know: how much should they sell NOW vs STORE for later? Give a specific split recommendation in bushels, and name which city/cities to sell to.`
@@ -148,6 +183,14 @@ The farmer wants to know: how much should they sell NOW vs STORE for later? Give
         </div>
 
         <div className="p-4 space-y-5 flex-1">
+
+          {/* Farm Location */}
+          <FarmLocationCard
+            onLocationSet={setFarmLocation}
+            farmLocation={farmLocation}
+          />
+
+          <div className="border-t border-border/40" />
 
           {/* Calculator */}
           <section>
@@ -357,6 +400,9 @@ The farmer wants to know: how much should they sell NOW vs STORE for later? Give
           />
         )}
       </AnimatePresence>
+
+      {/* Floating AI Chatbot */}
+      <ChatDrawer farmContext={chatContext as Record<string, unknown>} />
     </div>
   );
 }

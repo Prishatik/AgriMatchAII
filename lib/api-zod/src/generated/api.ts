@@ -86,7 +86,19 @@ export const CalculateProfitabilityBody = zod.object({
   laborCostPerBushel: zod
     .number()
     .optional()
-    .describe("Labor cost per bushel (harvest + handling)"),
+    .describe("Total production cost per bushel (seed + fertilizer + labor)"),
+  farmLat: zod
+    .number()
+    .nullish()
+    .describe("Farm latitude for accurate distance calculation"),
+  farmLng: zod
+    .number()
+    .nullish()
+    .describe("Farm longitude for accurate distance calculation"),
+  farmAddress: zod
+    .string()
+    .nullish()
+    .describe("Human-readable farm address label"),
 });
 
 export const CalculateProfitabilityResponse = zod.object({

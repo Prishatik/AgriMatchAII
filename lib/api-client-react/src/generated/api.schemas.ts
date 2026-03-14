@@ -72,8 +72,14 @@ export interface ProfitabilityRequest {
   quantity: number;
   marketPrice: number;
   fuelCostPerMile: number;
-  /** Labor cost per bushel (harvest + handling) */
+  /** Total production cost per bushel (seed + fertilizer + labor) */
   laborCostPerBushel?: number;
+  /** Farm latitude for accurate distance calculation */
+  farmLat?: number | null;
+  /** Farm longitude for accurate distance calculation */
+  farmLng?: number | null;
+  /** Human-readable farm address label */
+  farmAddress?: string | null;
 }
 
 export interface CityResult {

@@ -374,7 +374,19 @@ components:
           type: number
         laborCostPerBushel:
           type: number
-          description: Labor cost per bushel (harvest + handling)
+          description: Total production cost per bushel (seed + fertilizer + labor)
+        farmLat:
+          type: number
+          nullable: true
+          description: Farm latitude for accurate distance calculation
+        farmLng:
+          type: number
+          nullable: true
+          description: Farm longitude for accurate distance calculation
+        farmAddress:
+          type: string
+          nullable: true
+          description: Human-readable farm address label
       required:
         - crop
         - quantity
