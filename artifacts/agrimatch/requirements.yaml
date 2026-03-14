@@ -1,0 +1,18 @@
+packages:
+  "framer-motion": "Animations for table reveal and UI interactions"
+  "react-hook-form": "Form state management"
+  "@hookform/resolvers": "Zod validation for the calculation form"
+  "clsx": "Utility for conditional classes"
+  "tailwind-merge": "Utility for merging tailwind classes"
+
+images:
+  - path: "artifacts/agrimatch/public/images/agri-bg.png"
+    description: "Subtle dark topographical map contour lines in forest green and muted gold, representing an agricultural command center dashboard background, very abstract and minimal"
+    aspect_ratio: "16:9"
+  - path: "artifacts/agrimatch/public/images/logo.png"
+    description: "Minimalist modern geometric logo of a stylized leaf overlapping an upward trending bar chart, emerald green gradient, on transparent background"
+    aspect_ratio: "1:1"
+
+notes:
+  - "Imported API hooks from @workspace/api-client-react"
+  - "Using manual fetch + ReadableStream for SSE POST to /api/agrimatch/ai-advice since EventSource only supports GET"

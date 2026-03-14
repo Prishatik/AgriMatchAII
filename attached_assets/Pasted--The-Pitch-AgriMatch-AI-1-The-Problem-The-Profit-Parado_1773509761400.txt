@@ -1,0 +1,57 @@
+🌾 The Pitch: AgriMatch AI
+1. The Problem: "The Profit Paradox"
+Farmers are master growers but "accidental" hedge fund managers. Every year, small-scale farmers lose 15-20% of their potential net revenue because they lack real-time data to answer one critical question: "Where is my true profit?"
+Current methods are broken:
+Hidden Costs: Fuel price spikes and "Wait-Time" fees at silos are often ignored until it's too late.
+Information Overload: Retailers offer complex contracts with different "premiums" that are impossible to compare manually.
+Reactive Decisions: Farmers sell when they need cash, not when the market is optimal.
+
+The Problem: Small-scale farmers are "Price Takers," not "Price Makers." They lose 15–20% of their net revenue because they can’t calculate the "Hidden Costs" (fuel, wait times, spoilage) of selling to different retailers.
+The Solution: An Agentic Financial Advisor that calculates a 0–100 Profitability Score for every possible selling decision, powered by real-time market data and IBM watsonx.ai.
+
+
+2. The Solution: AgriMatch AI
+AgriMatch AI is an Agentic Decision Engine for agriculture.
+Instead of showing farmers raw prices, AgriMatch calculates Real-Time Net Profitability by combining:
+live commodity prices
+
+
+transport costs
+
+
+contract premiums
+
+
+storage options
+
+
+regional demand signals
+
+
+weather conditions
+
+
+3. The "Engine" (What’s under the hood?)
+Our website is a clean, "Nature-Green" command center built for high-stakes decisions:
+The "True-Profit" Calculator: A simple dashboard where a farmer enters their crop and quantity. Behind the scenes, we use the yfinance API to pull live market symbols (e.g., ZW=F for Wheat).
+Retailer Audit Table: We display three local retailers. The "Magic" button calculates:
+$$\text{Net Revenue} = (Market Price} + {Premium}) - (\text{Distance} \times \text{Fuel Cost}) - \text{Silo Fees}$$
+The IBM Advisor (The Star): We feed this data into IBM watsonx.ai (Granite model). The AI doesn't just give a number; it provides Cognitive Reasoning:
+"Retailer B offers 5% more, but current storm alerts in that region will increase your transport time by 2 hours. Sell to Retailer A now to lock in a $400 higher net profit."
+4. Why This Wins (The "IBM Edge")
+We didn't just build a website; we built Responsible AI.
+Explainability: Unlike a "black box," our IBM Advisor explains why it made a choice, building trust with the farmer.
+Security: Powered by IBM Cloud, ensuring that a farmer’s sensitive financial data remains private and enterprise-secure.
+Scalability: By using Python Flask and Tailwind CSS, this prototype is ready to scale from one farm to an entire agricultural co-op.
+
+
+
+Possible additional feature: a scale giving a rating of 0-100 for various decisions that the AI suggests the farmer can make. Eg. Sell to this retailer right now = 70
+
+Need to prompt-train the bot on this: 
+
+Possible website features:
+
+
+(installing yfinance rn)
+

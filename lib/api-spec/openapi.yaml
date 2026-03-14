@@ -1,15 +1,18 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: AgriMatch AI API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: agrimatch
+    description: AgriMatch AI farming profitability operations
+  - name: openai
+    description: OpenAI AI chat operations
 paths:
   /healthz:
     get:
@@ -24,6 +27,181 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /agrimatch/commodity-price:
+    get:
+      operationId: getCommodityPrice
+      tags: [agrimatch]
+      summary: Get live commodity price
+      parameters:
+        - name: crop
+          in: query
+          required: true
+          schema:
+            type: string
+            description: Crop type (wheat, corn, soybeans, rice, cotton)
+      responses:
+        "200":
+          description: Current commodity price data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommodityPrice"
+
+  /agrimatch/calculate:
+    post:
+      operationId: calculateProfitability
+      tags: [agrimatch]
+      summary: Calculate net profitability for all retailers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfitabilityRequest"
+      responses:
+        "200":
+          description: Profitability results for all retailers
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfitabilityResponse"
+
+  /agrimatch/ai-advice:
+    post:
+      operationId: getAiAdvice
+      tags: [agrimatch]
+      summary: Get AI advisor recommendation with cognitive reasoning
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiAdviceRequest"
+      responses:
+        "200":
+          description: SSE stream of AI advisor text
+          content:
+            text/event-stream: {}
+
+  /openai/conversations:
+    get:
+      operationId: listOpenaiConversations
+      tags: [openai]
+      summary: List all conversations
+      responses:
+        "200":
+          description: List of conversations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OpenaiConversation"
+    post:
+      operationId: createOpenaiConversation
+      tags: [openai]
+      summary: Create a new conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOpenaiConversationBody"
+      responses:
+        "201":
+          description: Created conversation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpenaiConversation"
+
+  /openai/conversations/{id}:
+    get:
+      operationId: getOpenaiConversation
+      tags: [openai]
+      summary: Get conversation with messages
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Conversation with messages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpenaiConversationWithMessages"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpenaiError"
+    delete:
+      operationId: deleteOpenaiConversation
+      tags: [openai]
+      summary: Delete a conversation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpenaiError"
+
+  /openai/conversations/{id}/messages:
+    get:
+      operationId: listOpenaiMessages
+      tags: [openai]
+      summary: List messages in a conversation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OpenaiMessage"
+    post:
+      operationId: sendOpenaiMessage
+      tags: [openai]
+      summary: Send a text message and receive a streaming text response
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendOpenaiMessageBody"
+      responses:
+        "200":
+          description: SSE stream of assistant text chunks
+          content:
+            text/event-stream: {}
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +212,248 @@ components:
       required:
         - status
 
+    CommodityPrice:
+      type: object
+      properties:
+        crop:
+          type: string
+        symbol:
+          type: string
+        price:
+          type: number
+        currency:
+          type: string
+        unit:
+          type: string
+        change:
+          type: number
+        changePercent:
+          type: number
+        lastUpdated:
+          type: string
+          format: date-time
+      required:
+        - crop
+        - symbol
+        - price
+        - currency
+        - unit
+        - change
+        - changePercent
+        - lastUpdated
+
+    Retailer:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        premium:
+          type: number
+          description: Price premium per unit offered by retailer (USD/bushel)
+        distanceMiles:
+          type: number
+          description: Distance in miles to retailer
+        siloFeePerBushel:
+          type: number
+          description: Silo/storage fee per bushel at this retailer
+        waitTimeHours:
+          type: number
+          description: Expected wait time in hours at this retailer
+        regionAlert:
+          type: string
+          nullable: true
+          description: Any weather or regional alerts affecting this retailer
+      required:
+        - id
+        - name
+        - premium
+        - distanceMiles
+        - siloFeePerBushel
+        - waitTimeHours
+
+    RetailerResult:
+      type: object
+      properties:
+        retailer:
+          $ref: "#/components/schemas/Retailer"
+        marketPrice:
+          type: number
+        effectivePrice:
+          type: number
+          description: Market price + premium
+        transportCost:
+          type: number
+          description: Total transport cost (distance x fuel cost per mile)
+        siloFees:
+          type: number
+          description: Total silo fees
+        netRevenue:
+          type: number
+          description: Final net revenue after all costs
+        profitabilityScore:
+          type: integer
+          description: 0-100 score indicating how profitable this option is
+        scoreLabel:
+          type: string
+          description: Human-readable label for the score (e.g. Excellent, Good, Fair, Poor)
+        recommendedAction:
+          type: string
+          description: Brief action recommendation
+      required:
+        - retailer
+        - marketPrice
+        - effectivePrice
+        - transportCost
+        - siloFees
+        - netRevenue
+        - profitabilityScore
+        - scoreLabel
+        - recommendedAction
+
+    ProfitabilityRequest:
+      type: object
+      properties:
+        crop:
+          type: string
+        quantity:
+          type: number
+          description: Quantity in bushels
+        marketPrice:
+          type: number
+          description: Current market price per bushel
+        fuelCostPerMile:
+          type: number
+          description: Current fuel cost per mile (USD)
+      required:
+        - crop
+        - quantity
+        - marketPrice
+        - fuelCostPerMile
+
+    ProfitabilityResponse:
+      type: object
+      properties:
+        crop:
+          type: string
+        quantity:
+          type: number
+        marketPrice:
+          type: number
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/RetailerResult"
+        bestRetailerId:
+          type: string
+          description: ID of the most profitable retailer
+      required:
+        - crop
+        - quantity
+        - marketPrice
+        - results
+        - bestRetailerId
+
+    AiAdviceRequest:
+      type: object
+      properties:
+        crop:
+          type: string
+        quantity:
+          type: number
+        marketPrice:
+          type: number
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/RetailerResult"
+        systemContext:
+          type: string
+          nullable: true
+          description: Optional extra context (weather alerts, market news, etc.)
+      required:
+        - crop
+        - quantity
+        - marketPrice
+        - results
+
+    OpenaiConversation:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - title
+        - createdAt
+
+    OpenaiMessage:
+      type: object
+      properties:
+        id:
+          type: integer
+        conversationId:
+          type: integer
+        role:
+          type: string
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - conversationId
+        - role
+        - content
+        - createdAt
+
+    CreateOpenaiConversationBody:
+      type: object
+      properties:
+        title:
+          type: string
+      required:
+        - title
+
+    SendOpenaiMessageBody:
+      type: object
+      properties:
+        content:
+          type: string
+      required:
+        - content
+
+    OpenaiConversationWithMessages:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpenaiMessage"
+      required:
+        - id
+        - title
+        - createdAt
+        - messages
+
+    OpenaiError:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
