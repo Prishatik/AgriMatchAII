@@ -11,4 +11,6 @@ export interface ProfitabilityRequest {
   quantity: number;
   marketPrice: number;
   fuelCostPerMile: number;
+  /** Labor cost per bushel (harvest + handling) */
+  laborCostPerBushel?: number;
 }

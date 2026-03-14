@@ -372,6 +372,9 @@ components:
           type: number
         fuelCostPerMile:
           type: number
+        laborCostPerBushel:
+          type: number
+          description: Labor cost per bushel (harvest + handling)
       required:
         - crop
         - quantity
@@ -389,6 +392,8 @@ components:
           type: number
         siloFees:
           type: number
+        laborCost:
+          type: number
         netRevenue:
           type: number
         profitabilityScore:
@@ -397,15 +402,24 @@ components:
           type: string
         recommendedAction:
           type: string
+        harvestRecommendation:
+          type: string
+          description: Weather-informed harvest/sell recommendation
+        marketCapacity:
+          type: number
+          description: Estimated market capacity in bushels (for quadratic chart)
       required:
         - city
         - effectivePrice
         - transportCost
         - siloFees
+        - laborCost
         - netRevenue
         - profitabilityScore
         - scoreLabel
         - recommendedAction
+        - harvestRecommendation
+        - marketCapacity
 
     ProfitabilityResponse:
       type: object

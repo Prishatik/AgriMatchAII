@@ -12,8 +12,13 @@ export interface CityResult {
   effectivePrice: number;
   transportCost: number;
   siloFees: number;
+  laborCost: number;
   netRevenue: number;
   profitabilityScore: number;
   scoreLabel: string;
   recommendedAction: string;
+  /** Weather-informed harvest/sell recommendation */
+  harvestRecommendation: string;
+  /** Estimated market capacity in bushels (for quadratic chart) */
+  marketCapacity: number;
 }

@@ -83,6 +83,10 @@ export const CalculateProfitabilityBody = zod.object({
   quantity: zod.number(),
   marketPrice: zod.number(),
   fuelCostPerMile: zod.number(),
+  laborCostPerBushel: zod
+    .number()
+    .optional()
+    .describe("Labor cost per bushel (harvest + handling)"),
 });
 
 export const CalculateProfitabilityResponse = zod.object({
@@ -129,10 +133,17 @@ export const CalculateProfitabilityResponse = zod.object({
       effectivePrice: zod.number(),
       transportCost: zod.number(),
       siloFees: zod.number(),
+      laborCost: zod.number(),
       netRevenue: zod.number(),
       profitabilityScore: zod.number(),
       scoreLabel: zod.string(),
       recommendedAction: zod.string(),
+      harvestRecommendation: zod
+        .string()
+        .describe("Weather-informed harvest\/sell recommendation"),
+      marketCapacity: zod
+        .number()
+        .describe("Estimated market capacity in bushels (for quadratic chart)"),
     }),
   ),
   bestCityId: zod.string(),
@@ -185,10 +196,17 @@ export const GetAiAdviceBody = zod.object({
       effectivePrice: zod.number(),
       transportCost: zod.number(),
       siloFees: zod.number(),
+      laborCost: zod.number(),
       netRevenue: zod.number(),
       profitabilityScore: zod.number(),
       scoreLabel: zod.string(),
       recommendedAction: zod.string(),
+      harvestRecommendation: zod
+        .string()
+        .describe("Weather-informed harvest\/sell recommendation"),
+      marketCapacity: zod
+        .number()
+        .describe("Estimated market capacity in bushels (for quadratic chart)"),
     }),
   ),
   systemContext: zod.string().nullish(),
