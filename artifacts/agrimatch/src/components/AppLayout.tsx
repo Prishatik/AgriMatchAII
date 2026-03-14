@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'wouter';
-import { LayoutDashboard, GitBranch, TrendingUp, BarChart3, Bot } from 'lucide-react';
+import { LayoutDashboard, GitBranch, TrendingUp, BarChart3, Bot, Clock, CloudRain } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const NAV_ITEMS = [
@@ -8,6 +8,8 @@ const NAV_ITEMS = [
   { href: '/routes', icon: GitBranch, label: 'Routes' },
   { href: '/market', icon: TrendingUp, label: 'Market Pulse' },
   { href: '/scenarios', icon: BarChart3, label: 'Scenarios' },
+  { href: '/weather', icon: CloudRain, label: 'Weather Impact' },
+  { href: '/history', icon: Clock, label: 'Decision History' },
   { href: '/advisor', icon: Bot, label: 'AI Advisor' },
 ];
 

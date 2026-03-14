@@ -3,7 +3,8 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Tractor, TrendingUp, ShieldAlert, Leaf, Wheat, ToggleLeft, ToggleRight } from 'lucide-react';
+import { Tractor, TrendingUp, ShieldAlert, Leaf, Wheat, ToggleLeft, ToggleRight, FileDown } from 'lucide-react';
+import { saveHistoryEntry } from '@/pages/History';
 
 import { useGetCommodityPrice, useGetOntarioCities, useCalculateProfitability, OntarioCity, CityResult } from '@workspace/api-client-react';
 import { useAiAdviceStream } from '@/hooks/use-ai-advice';
@@ -93,17 +94,34 @@ export default function Dashboard() {
           const updated = resp.results.find(r => r.city.id === selectedCity.id);
           if (updated) setSelectedResult(updated);
         }
-        try {
-          localStorage.setItem('agrimatch_last_calc', JSON.stringify({
-            crop: data.crop,
-            quantity: formQuantity,
-            fuelCostPerMile: data.fuelCostPerMile,
-            marketPrice: commodityData!.price,
-            laborCostPerBushel: totalProductionCost,
-            results: resp.results,
-            timestamp: Date.now(),
-          }));
-        } catch { /* ignore storage errors */ }
+        const top = resp.results[0];
+        saveHistoryEntry({
+          timestamp: Date.now(),
+          crop: data.crop,
+          inputMode,
+          acres: inputMode === 'acres' ? acres : undefined,
+          yieldPerAcre: inputMode === 'acres' ? yieldPerAcre : undefined,
+          costPerAcre: inputMode === 'acres' ? costPerAcre : undefined,
+          directBushels: inputMode === 'bushels' ? directBushels : undefined,
+          directTotalCost: inputMode === 'bushels' ? directTotalCost : undefined,
+          quantity: formQuantity,
+          marketPrice: commodityData!.price,
+          laborCostPerBushel: totalProductionCost,
+          totalProductionCostDollars,
+          fuelCostPerMile: Number(data.fuelCostPerMile),
+          topCity: top?.city.name ?? '—',
+          topScore: top?.profitabilityScore ?? 0,
+          topNetRevenue: top?.netRevenue ?? 0,
+          topDistanceMiles: top?.city.distanceMiles ?? 0,
+          totalNetRevenue: resp.results.reduce((s, r) => s + r.netRevenue, 0),
+          results: resp.results.map(r => ({
+            cityName: r.city.name,
+            score: r.profitabilityScore,
+            netRevenue: r.netRevenue,
+            distanceMiles: r.city.distanceMiles,
+            recommendation: r.harvestRecommendation,
+          })),
+        });
       }
     });
   };
@@ -157,6 +175,102 @@ FARM COST SUMMARY:
 
 The farmer wants advice on their best selling strategy.`
     });
+  };
+
+  const exportToPDF = () => {
+    if (!calculateMutation.data || !commodityData) return;
+    const results = calculateMutation.data.results;
+    const crop = selectedCrop;
+    const date = new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' });
+
+    const rows = results.map((r, i) => `
+      <tr style="background:${i % 2 === 0 ? '#f9fafb' : '#fff'}">
+        <td style="padding:6px 10px;font-weight:${i < 3 ? '700' : '400'}">#${i + 1} ${r.city.name}</td>
+        <td style="padding:6px 10px;text-align:center">${r.city.region}</td>
+        <td style="padding:6px 10px;text-align:right">${r.city.distanceMiles} mi</td>
+        <td style="padding:6px 10px;text-align:center">
+          <span style="background:${r.profitabilityScore >= 80 ? '#dcfce7' : r.profitabilityScore >= 60 ? '#fef9c3' : '#fee2e2'};color:${r.profitabilityScore >= 80 ? '#166534' : r.profitabilityScore >= 60 ? '#713f12' : '#991b1b'};padding:2px 8px;border-radius:999px;font-weight:700">${r.profitabilityScore}</span>
+        </td>
+        <td style="padding:6px 10px;text-align:right;font-weight:700;color:${r.netRevenue >= 0 ? '#166534' : '#991b1b'}">$${r.netRevenue.toLocaleString('en-CA', { maximumFractionDigits: 0 })}</td>
+        <td style="padding:6px 10px;font-size:11px;color:#6b7280">${r.harvestRecommendation}</td>
+      </tr>
+    `).join('');
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>AgriMatch AI — Profitability Report</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, sans-serif; color: #111; padding: 40px; max-width: 900px; margin: 0 auto; }
+    h1 { font-size: 22px; font-weight: 800; color: #16a34a; margin-bottom: 2px; }
+    .sub { font-size: 13px; color: #6b7280; margin-bottom: 24px; }
+    .section { margin-bottom: 24px; }
+    .section h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #6b7280; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid #e5e7eb; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+    .metric { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; }
+    .metric .label { font-size: 10px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+    .metric .value { font-size: 18px; font-weight: 800; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th { background: #f3f4f6; padding: 8px 10px; text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #374151; }
+    th:not(:first-child) { text-align: center; }
+    th:nth-child(3), th:nth-child(5) { text-align: right; }
+    .footer { margin-top: 32px; font-size: 10px; color: #9ca3af; border-top: 1px solid #e5e7eb; padding-top: 12px; }
+    @media print { body { padding: 20px; } }
+  </style>
+</head>
+<body>
+  <h1>AgriMatch AI — Profitability Report</h1>
+  <div class="sub">Generated ${date} · ${crop} · ${formQuantity.toLocaleString()} bushels · ${inputMode === 'acres' ? `${acres} acres × ${yieldPerAcre} bu/ac` : 'direct bushel entry'}${farmLocation ? ` · Farm: ${farmLocation.displayName}` : ''}</div>
+
+  <div class="metrics">
+    <div class="metric">
+      <div class="label">Market price</div>
+      <div class="value" style="color:#16a34a">$${commodityData.price.toFixed(2)}<span style="font-size:12px;font-weight:400">/bu</span></div>
+    </div>
+    <div class="metric">
+      <div class="label">Production cost</div>
+      <div class="value">$${totalProductionCost.toFixed(2)}<span style="font-size:12px;font-weight:400">/bu</span></div>
+    </div>
+    <div class="metric">
+      <div class="label">Break-even</div>
+      <div class="value">$${breakEvenPrice.toFixed(2)}<span style="font-size:12px;font-weight:400">/bu</span></div>
+    </div>
+    <div class="metric">
+      <div class="label">Profit margin</div>
+      <div class="value" style="color:${(profitMarginPerBushel ?? 0) >= 0 ? '#16a34a' : '#dc2626'}">${(profitMarginPerBushel ?? 0) >= 0 ? '+' : ''}$${(profitMarginPerBushel ?? 0).toFixed(2)}<span style="font-size:12px;font-weight:400">/bu</span></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>16 Buyer Profitability Rankings</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Buyer / City</th>
+          <th style="text-align:center">Region</th>
+          <th style="text-align:right">Distance</th>
+          <th style="text-align:center">Score</th>
+          <th style="text-align:right">Net Revenue</th>
+          <th>Recommendation</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>
+
+  <div class="footer">
+    AgriMatch AI · Market prices via Yahoo Finance · Analysis valid at time of generation · Not financial advice
+  </div>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank');
+    if (!win) return;
+    win.document.write(html);
+    win.document.close();
+    setTimeout(() => win.print(), 500);
   };
 
   const onCityClick = (city: OntarioCity, result?: CityResult) => {
@@ -429,6 +543,22 @@ The farmer wants advice on their best selling strategy.`
           onCityClick={onCityClick}
           selectedCityId={selectedCity?.id}
         />
+
+        {/* Export Report button — appears after first calculation */}
+        <AnimatePresence>
+          {hasCalculated && !aiAdvice.text && !aiAdvice.isStreaming && (
+            <motion.button
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              onClick={exportToPDF}
+              className="absolute top-4 right-4 z-[400] flex items-center gap-2 px-3 py-2 rounded-lg bg-card/90 backdrop-blur border border-border shadow-lg text-xs font-semibold text-foreground hover:bg-card hover:shadow-xl transition-all"
+            >
+              <FileDown className="w-3.5 h-3.5 text-primary" />
+              Export Report
+            </motion.button>
+          )}
+        </AnimatePresence>
 
         <AnimatePresence>
           {(aiAdvice.text || aiAdvice.isStreaming) && (
